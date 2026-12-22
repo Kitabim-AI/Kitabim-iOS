@@ -90,7 +90,10 @@ struct NativeCover: View {
                     .init(color: .black.opacity(0.28), location: 0.022),
                     .init(color: .white.opacity(0.10), location: 0.04),
                     .init(color: .clear, location: 0.10)
-                ], startPoint: .leading, endPoint: .trailing)
+                ], startPoint: .trailing, endPoint: .leading)
+                // Keep the Uyghur binding on the physical right, independent of UI direction.
+                .environment(\.layoutDirection, .leftToRight)
+                .allowsHitTesting(false)
             }
             .clipShape(RoundedRectangle(cornerRadius: 10))
             .shadow(color: .black.opacity(dark ? 0.55 : 0.24), radius: 20, x: -6, y: 12)

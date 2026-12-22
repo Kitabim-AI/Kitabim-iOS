@@ -11,8 +11,8 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		EABF01000000000000000001 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Configuration/Base.xcconfig; sourceTree = "<group>"; };
 		773D1C4430ABEADF00BDB07B /* KitabimAI.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = KitabimAI.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		EABF01000000000000000001 /* Configuration/Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Configuration/Base.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -38,7 +38,7 @@
 		773D1C3B30ABEADF00BDB07B = {
 			isa = PBXGroup;
 			children = (
-				EABF01000000000000000001 /* Base.xcconfig */,
+				EABF01000000000000000001 /* Configuration/Base.xcconfig */,
 				773D1C4630ABEADF00BDB07B /* KitabimAI */,
 				773D1C4530ABEADF00BDB07B /* Products */,
 			);
@@ -257,14 +257,14 @@
 		};
 		773D1C5030ABEAE300BDB07B /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = EABF01000000000000000001 /* Base.xcconfig */;
+			baseConfigurationReference = EABF01000000000000000001 /* Configuration/Base.xcconfig */;
 			buildSettings = {
 				APP_ATTEST_ENVIRONMENT = development;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Configuration/KitabimAI.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 9;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Configuration/Info.plist;
@@ -292,14 +292,14 @@
 		};
 		773D1C5130ABEAE300BDB07B /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = EABF01000000000000000001 /* Base.xcconfig */;
+			baseConfigurationReference = EABF01000000000000000001 /* Configuration/Base.xcconfig */;
 			buildSettings = {
 				APP_ATTEST_ENVIRONMENT = production;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Configuration/KitabimAI.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 9;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Configuration/Info.plist;

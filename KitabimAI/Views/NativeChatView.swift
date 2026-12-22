@@ -69,7 +69,16 @@ struct NativeChatView: View {
                 Text("📚").font(.system(size: 17)).frame(width: 32, height: 32)
                     .background(chatBlue, in: Circle()).accessibilityLabel("زېرەكچاق")
             }
-            NativeMarkdown(text: user ? row.message.text : NativeLinks.answerMarkdown(row.message.text))
+            Group {
+                if user {
+                    Text(verbatim: row.message.text)
+                        .font(KitabimStyle.font(20)).lineSpacing(8).textSelection(.enabled)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    NativeMarkdown(text: NativeLinks.answerMarkdown(row.message.text))
+                }
+            }
                 .foregroundStyle(user ? Color.primary : .white).tint(user ? chatBlue : .white)
                 .padding(16).frame(maxWidth: .infinity, alignment: .leading)
                 .background(user ? Color(uiColor: .systemBackground) : chatBlue, in: shape)
@@ -140,6 +149,7 @@ struct NativeChatView: View {
             }
             HStack(spacing: 8) {
                 TextField("سوئال سوراڭ...", text: $question, axis: .vertical)
+                    .multilineTextAlignment(.leading)
                     .focused($composing)
                     .lineLimit(1...4).font(KitabimStyle.font(16)).padding(.leading, 6)
                 Button {
@@ -173,7 +183,12 @@ struct NativeChatView: View {
                             Text("كۇتۇپخانىمىزدىكى كىتابلار ھەققىدە سوئال سوراڭ.").font(KitabimStyle.font(20, relativeTo: .title3))
                             DisclosureGroup("ئەڭ يېڭى جاۋاب بېرىلگەن سوئاللار") {
                                 ForEach(featured, id: \.selfID) { item in
-                                    Button(item["question"].text) { sample(item) }.disabled(streaming)
+                                    Button { sample(item) } label: {
+                                        Text(verbatim: item["question"].text)
+                                            .multilineTextAlignment(.leading)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                            .contentShape(Rectangle())
+                                    }.disabled(streaming)
                                 }
                             }
                         }

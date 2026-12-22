@@ -340,21 +340,14 @@ struct NativeLibraryView: View {
                     ScrollView(.horizontal) {
                         LazyHStack(alignment: .top, spacing: 16) {
                             ForEach(row.books) { book in
-                                VStack(alignment: .leading, spacing: 8) {
-                                    card(book)
-                                    if row.id == "trending", let item = showcase.questions[book.id] {
-                                        Button {
-                                            let sample = APIValue.object(["id": item["evalId"], "question": item["question"],
-                                                "bookId": .string(book.id), "isGlobal": .bool(false)])
-                                            featuredChat = ChatRequest(bookID: book.id, sample: sample)
-                                        } label: {
-                                            Label(item["question"].text, systemImage: "bubble.left")
-                                                .font(KitabimStyle.font(15)).multilineTextAlignment(.leading)
-                                                .fixedSize(horizontal: false, vertical: true).padding(10)
-                                                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
-                                        }.tint(KitabimStyle.blue)
-                                    }
-                                }.frame(width: 196)
+                                if row.id == "trending", let item = showcase.questions[book.id] {
+                                    trendingCard(book, item: item)
+                                        .containerRelativeFrame(.horizontal) { width, _ in
+                                            min(212, max(158, (width - 16) / 2))
+                                        }
+                                } else {
+                                    card(book).frame(width: 196)
+                                }
                             }
                         }.scrollTargetLayout().padding(.vertical, 6)
                     }.scrollTargetBehavior(.viewAligned).scrollIndicators(.hidden)
@@ -362,6 +355,62 @@ struct NativeLibraryView: View {
             }
         }
     }
+    private func trendingCard(_ book: NativeBook, item: APIValue) -> some View {
+        let question = item["question"].text
+        return VStack(spacing: 8) {
+            Button { preview = book } label: {
+                VStack(alignment: .leading, spacing: 8) {
+                    Color.clear.aspectRatio(5.0 / 7.0, contentMode: .fit)
+                        .overlay { NativeCover(bookID: book.id, value: book.coverUrl, style: .grid) }
+                        .overlay(alignment: .topTrailing) {
+                            if let count = item["questionCount"].int {
+                                Label("\(count) سوئال", systemImage: "sparkles")
+                                    .font(KitabimStyle.font(11)).foregroundStyle(.yellow)
+                                    .padding(.horizontal, 8).padding(.vertical, 4)
+                                    .background(.black.opacity(0.8), in: Capsule()).padding(7)
+                            }
+                        }
+                    Text(book.title).font(KitabimStyle.font(14)).lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .contextMenu {
+                Button("ئوقۇش", systemImage: "book") { destination = .init(bookID: book.id) }
+                Button("خەتكۈشكە قوشۇش", systemImage: "bookmark") { mark(book) }
+                    .disabled(marking || marked.contains(book.id))
+            }
+            Button {
+                let sample = APIValue.object(["id": item["evalId"], "question": item["question"],
+                    "bookId": .string(book.id), "isGlobal": .bool(false)])
+                featuredChat = ChatRequest(bookID: book.id, sample: sample)
+            } label: {
+                Text(verbatim: question).font(KitabimStyle.font(12))
+                    .lineLimit(2, reservesSpace: true).truncationMode(.tail)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(.secondary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(.secondary.opacity(0.2)))
+            }.accessibilityLabel(Text(verbatim: question))
+            Button {
+                featuredChat = ChatRequest(bookID: book.id, sample: nil)
+            } label: {
+                HStack(spacing: 5) {
+                    NativeMenuIcon(name: "bot", size: 14)
+                    Text("زېرەكچاقتىن سوراش").font(KitabimStyle.font(12).bold()).minimumScaleFactor(0.85)
+                    Spacer(minLength: 0)
+                    Image(systemName: "arrow.forward").font(.caption)
+                }.padding(.horizontal, 9).frame(maxWidth: .infinity, minHeight: 44)
+                    .foregroundStyle(KitabimStyle.blue)
+                    .background(blue.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(blue.opacity(0.2)))
+            }
+        }.buttonStyle(.plain).padding(10)
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+            .shadow(color: .black.opacity(0.09), radius: 4, y: 2)
+            .environment(\.layoutDirection, .rightToLeft)
+    }
+
     private func card(_ book: NativeBook) -> some View {
         CatalogBookCard(bookID: book.id, cover: book.coverUrl, title: book.title,
                         author: book.author, pages: book.totalPages, reads: book.readCount)
