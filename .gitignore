@@ -60,3 +60,41 @@ fastlane/report.xml
 fastlane/Preview.html
 fastlane/screenshots/**/*.png
 fastlane/test_output
+
+# Local Xcode and macOS state
+.DS_Store
+*.xcuserstate
+*.xcuserdatad/
+*.xccheckout
+*.xcscmblueprint
+build/
+DerivedData/
+*.xcarchive
+*.xcresult
+*.log
+*.tmp
+*.swp
+
+# Local configuration
+Secrets.xcconfig
+Local.xcconfig
+*.local.xcconfig
+.env
+.env.*
+!.env.example
+
+# Signing and service credentials
+*.p8
+*.p12
+*.pfx
+*.pem
+*.key
+*.cer
+*.mobileprovision
+*.provisionprofile
+*.certSigningRequest
+GoogleService-Info*.plist
+client_secret*.json
+service-account*.json
+gcs-key*.json
+credentials.json
