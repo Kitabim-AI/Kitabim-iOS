@@ -59,8 +59,9 @@ struct KitabimAPI {
 
     private func data(for request: URLRequest) async throws -> Data {
         #if os(iOS)
-        if session === URLSession.shared, let url = request.url {
+        if session === URLSession.shared, baseURL == NativeConnection.shared.baseURL, let url = request.url {
             let prefix = baseURL.path.hasSuffix("/") ? baseURL.path : baseURL.path + "/"
+            guard url.path.hasPrefix(prefix) else { throw KitabimAPIError.invalidResponse }
             return try await NativeConnection.shared.send(String(url.path.dropFirst(prefix.count)), query: URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? [])
         }
         #endif
@@ -143,7 +144,7 @@ struct KitabimAPI {
 
     func bookPage(bookID: String, page: Int) async throws -> KitabimBookPage {
         // Only server-returned book IDs are accepted as path components.
-        guard !bookID.isEmpty, !bookID.contains("/"), !bookID.contains("..") else { throw KitabimAPIError.invalidResponse }
+        guard NativeLinks.isValidID(bookID) else { throw KitabimAPIError.invalidResponse }
         let bytes = try await data(for: makeRequest(path: "books/\(bookID)/pages/\(page)"))
         do { return try JSONDecoder().decode(KitabimBookPage.self, from: bytes) }
         catch { throw KitabimAPIError.invalidResponse }

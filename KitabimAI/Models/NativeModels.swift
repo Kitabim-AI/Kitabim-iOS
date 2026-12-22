@@ -55,14 +55,26 @@ nonisolated enum NativeLinks {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    static func isValidID(_ id: String) -> Bool {
+        guard !id.isEmpty, id.count <= 256, id != ".", !id.contains("..") else { return false }
+        let forbidden = CharacterSet(charactersIn: "/\\%?#")
+            .union(.whitespacesAndNewlines)
+            .union(.controlCharacters)
+        return id.unicodeScalars.allSatisfy { !forbidden.contains($0) }
+    }
+    static func isAllowedExternalURL(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased() else { return false }
+        return scheme == "https" || scheme == "mailto"
+    }
     static func cover(_ value: String?, bookID: String, origin: URL = URL(string: "https://kitabim.ai")!) -> URL? {
         let raw = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let fallback = origin.appendingPathComponent("api/covers").appendingPathComponent(bookID + ".jpg")
         guard !raw.isEmpty else { return fallback }
         guard let resolved = URL(string: raw, relativeTo: origin)?.absoluteURL,
-              ["https", "http"].contains(resolved.scheme?.lowercased() ?? "") else { return fallback }
+              let scheme = resolved.scheme?.lowercased(),
+              ["https", "http"].contains(scheme) else { return fallback }
         // HTTP is allowed only for loopback development; never downgrade remote cover requests.
-        if resolved.scheme == "http" && !["localhost","127.0.0.1","::1"].contains(resolved.host ?? "") { return fallback }
+        if scheme == "http" && !["localhost","127.0.0.1","::1"].contains(resolved.host?.lowercased() ?? "") { return fallback }
         return resolved
     }
     static func share(bookID: String, page: Int? = nil) -> URL {
@@ -73,15 +85,19 @@ nonisolated enum NativeLinks {
         return url
     }
     static func answerShare(_ eval: Int) -> URL {
-        var c = URLComponents(url: IntegrationConfig.baseURL.appendingPathComponent("share/qa"), resolvingAgainstBaseURL: false)!
-        c.queryItems = [.init(name: "id", value: String(eval))]; return c.url!
+        let base = IntegrationConfig.baseURL.appendingPathComponent("share/qa")
+        guard var c = URLComponents(url: base, resolvingAgainstBaseURL: false) else { return base }
+        c.queryItems = [.init(name: "id", value: String(eval))]
+        return c.url ?? base
     }
     static func citation(_ url: URL) -> (String, Int)? {
-        guard url.scheme == "ref" else { return nil }
+        guard url.scheme?.lowercased() == "ref" else { return nil }
         let pieces = url.absoluteString.dropFirst(4).split(separator: ":", maxSplits: 1)
-        guard let id = pieces.first, !id.isEmpty, !id.contains("/"), !id.contains("..") else { return nil }
+        guard let rawID = pieces.first else { return nil }
+        let id = String(rawID)
+        guard isValidID(id) else { return nil }
         let page = pieces.count > 1 ? Int(pieces[1].split(separator: ",").first ?? "1") ?? 1 : 1
-        return (String(id), max(1,page))
+        return (id, max(1, page))
     }
 }
 

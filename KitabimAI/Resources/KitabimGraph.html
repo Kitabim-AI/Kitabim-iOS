@@ -92,7 +92,7 @@ function update(data,selection,full){
   g.graphData({nodes:data.nodes,links:data.links});
   document.querySelector('#legend').replaceChildren(...data.legend.map(([color,label])=>{
    const row=document.createElement('p'),dot=document.createElement('i');
-   dot.style.background=color;row.append(dot,label);return row;
+   if(/^#[0-9a-fA-F]{3,8}$/.test(color))dot.style.background=color;row.append(dot,label);return row;
   }));
  }
  document.querySelector('#expand').ariaLabel=full?'تولۇق ئېكراندىن چىقىش':'تولۇق ئېكران شەكلى';

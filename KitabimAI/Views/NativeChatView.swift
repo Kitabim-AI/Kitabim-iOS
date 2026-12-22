@@ -27,6 +27,7 @@ struct NativeChatView: View {
     @State private var historyLoading = false
     @State private var historyError: String?
     @State private var initialActionHandled = false
+    @State private var lastUserID: String?
     @State private var usage: APIValue = .null
     @State private var error: String?
     @State private var streaming = false
@@ -233,13 +234,22 @@ struct NativeChatView: View {
             do { featured = try await NativeServices.value("questions/featured", query: [.init(name: "limit", value: "20")]).list } catch { self.error = error.localizedDescription }
         }
         .task(id: session.user?.id) {
+            let currentID = session.user?.id
+            if let previousID = lastUserID, previousID != currentID {
+                stop(); audio.stop()
+                rows = []; conversation = nil; context = []
+                history = []; historyError = nil; historyOpen = false
+                usage = .null; error = nil
+            }
+            lastUserID = currentID
             startInitialQuestion()
-            if session.user != nil { do { usage = try await NativeServices.value("chat/usage") } catch { self.error = error.localizedDescription } }
+            if currentID != nil { do { usage = try await NativeServices.value("chat/usage") } catch { self.error = error.localizedDescription } }
         }
         .onDisappear { runID = UUID(); streamTask?.cancel(); streaming = false; audio.stop() }
         .environment(\.openURL, OpenURLAction { url in
             composing = false
-            if let (id, page) = NativeLinks.citation(url) { reader = .init(bookID: id, page: page); return .handled }; return .systemAction
+            if let (id, page) = NativeLinks.citation(url) { reader = .init(bookID: id, page: page); return .handled }
+            return NativeLinks.isAllowedExternalURL(url) ? .systemAction : .discarded
         })
         .fullScreenCover(item: $reader) { NativeReaderView(bookID: $0.bookID, initialPage: $0.page, resume: false) }
         .sheet(isPresented: $historyOpen) {
