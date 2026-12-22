@@ -1,0 +1,6 @@
+// Defaults allow unsigned compilation. Set real values only in the ignored override.
+PRODUCT_BUNDLE_IDENTIFIER = org.example.KitabimAI
+KITABIM_API_BASE_URL = https:/$()/example.invalid/api/
+GOOGLE_IOS_CLIENT_ID =
+GOOGLE_REVERSED_CLIENT_ID =
+#include? "Secrets.xcconfig"
