@@ -9,7 +9,7 @@ import Foundation
         guard validID(id) else { throw ConnectionError.invalidResponse }
         return try await client.json(NativeBook.self, "books/\(id)")
     }
-    static func validID(_ id: String) -> Bool { !id.isEmpty && !id.contains("/") && !id.contains("..") && !id.contains("?") && !id.contains("#") }
+    static func validID(_ id: String) -> Bool { NativeLinks.isValidID(id) }
     static func progress(_ id: String, page: Int) async throws {
         guard validID(id) else { throw ConnectionError.invalidResponse }
         _ = try await value("bookmarks/progress/\(id)", method: "PUT", body: ["page_number": .number(Double(page))])

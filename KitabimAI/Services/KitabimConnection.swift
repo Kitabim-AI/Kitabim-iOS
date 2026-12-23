@@ -18,11 +18,20 @@ nonisolated enum ConnectionError: LocalizedError {
 
 nonisolated enum IntegrationConfig {
     static var baseURL: URL {
-        let configured = Bundle.main.object(forInfoDictionaryKey: "KitabimAPIBaseURL") as? String
-        return configured.flatMap(URL.init(string:)) ?? URL(string: "https://example.invalid/api/")!
+        let fallback = URL(string: "https://example.invalid/api/")!
+        guard let configured = Bundle.main.object(forInfoDictionaryKey: "KitabimAPIBaseURL") as? String,
+              let url = URL(string: configured),
+              let scheme = url.scheme?.lowercased(),
+              let host = url.host?.lowercased(),
+              !host.isEmpty else {
+            return fallback
+        }
+        if scheme == "https" { return url }
+        if scheme == "http", ["localhost", "127.0.0.1", "::1"].contains(host) { return url }
+        return fallback
     }
     static var isLocal: Bool {
-        let host = baseURL.host ?? ""
+        let host = baseURL.host?.lowercased() ?? ""
         return ["localhost", "127.0.0.1", "::1"].contains(host)
     }
     static var googleID: String { Bundle.main.object(forInfoDictionaryKey: "GIDClientID") as? String ?? "" }
@@ -41,11 +50,11 @@ nonisolated final class NativeKeychain: @unchecked Sendable {
         guard status == errSecSuccess else { throw ConnectionError.configuration("Keychain read failed (\(status)).") }
         return output as? Data
     }
-    func write(_ data: Data, account: String) throws {
+    func write(_ data: Data, account: String, accessible: CFString = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly) throws {
         let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service, kSecAttrAccount as String: account]
         let values: [String: Any] = [kSecValueData as String: data,
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
+            kSecAttrAccessible as String: accessible]
         var status = SecItemUpdate(query as CFDictionary, values as CFDictionary)
         if status == errSecItemNotFound {
             status = SecItemAdd(query.merging(values) { _, new in new } as CFDictionary, nil)
@@ -141,6 +150,7 @@ nonisolated struct NativeTokens: Codable, Sendable {
 
 @MainActor final class NativeConnection {
     static let shared = NativeConnection()
+    nonisolated static let sessionDidInvalidate = Notification.Name("KitabimAI.NativeConnection.sessionDidInvalidate")
     let baseURL: URL
     private let keychain = NativeKeychain()
     private let attest: NativeAttestation
@@ -156,7 +166,7 @@ nonisolated struct NativeTokens: Codable, Sendable {
         return try JSONDecoder().decode(NativeTokens.self, from: data)
     }
     func save(_ tokens: NativeTokens) throws {
-        try keychain.write(JSONEncoder().encode(tokens), account: tokenAccount)
+        try keychain.write(JSONEncoder().encode(tokens), account: tokenAccount, accessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly)
         sessionRevision = UUID()
     }
     func clear() throws {
@@ -168,12 +178,15 @@ nonisolated struct NativeTokens: Codable, Sendable {
         guard let http = response as? HTTPURLResponse else { throw ConnectionError.invalidResponse }
         guard !(200..<300).contains(http.statusCode) else { return }
         let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-        let detail = object?["detail"] as? String ?? object?["message"] as? String ?? "Request failed (HTTP \(http.statusCode))."
+        let rawDetail = object?["detail"] as? String ?? object?["message"] as? String ?? "Request failed (HTTP \(http.statusCode))."
+        let detail = String(rawDetail.prefix(500))
         throw ConnectionError.http(http.statusCode, detail)
     }
     func request(_ path: String, method: String = "GET", query: [URLQueryItem] = [], body: Data? = nil) async throws -> URLRequest {
-        guard !path.contains(".."), !path.contains("://"), !path.hasPrefix("/") else { throw ConnectionError.invalidResponse }
-        var components = URLComponents(url: baseURL.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
+        guard !path.contains(".."), !path.contains("://"), !path.contains("%"), !path.contains("\\"), !path.hasPrefix("/") else { throw ConnectionError.invalidResponse }
+        guard var components = URLComponents(url: baseURL.appendingPathComponent(path), resolvingAgainstBaseURL: false) else {
+            throw ConnectionError.invalidResponse
+        }
         if !query.isEmpty { components.queryItems = query }
         guard let url = components.url else { throw ConnectionError.invalidResponse }
         var req = URLRequest(url: url); req.httpMethod = method; req.httpBody = body
@@ -214,17 +227,24 @@ nonisolated struct NativeTokens: Codable, Sendable {
             var req = URLRequest(url: self.baseURL.appendingPathComponent("auth/refresh"))
             req.httpMethod = "POST"; req.timeoutInterval = 30; req.httpShouldHandleCookies = false
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            for (key, value) in try await self.attest.headers() { req.setValue(value, forHTTPHeaderField: key) }
             req.httpBody = try JSONEncoder().encode(["refresh_token": refresh])
-            let (data, response) = try await NativeHTTP.session.data(for: req)
-            if (response as? HTTPURLResponse)?.statusCode == 401, revision == self.sessionRevision {
+            var (data, response) = try await NativeHTTP.session.data(for: req)
+            if Self.clientRejected(response, data) {
+                self.attest.invalidate()
+                for (key, value) in try await self.attest.headers() { req.setValue(value, forHTTPHeaderField: key) }
+                (data, response) = try await NativeHTTP.session.data(for: req)
+            }
+            if !Self.clientRejected(response, data), (response as? HTTPURLResponse)?.statusCode == 401, revision == self.sessionRevision {
                 try self.clear()
+                NotificationCenter.default.post(name: Self.sessionDidInvalidate, object: nil)
             }
             try Self.check(response, data)
             var updated = try JSONDecoder().decode(NativeTokens.self, from: data)
             updated.refresh_token = updated.refresh_token ?? refresh
             try Task.checkCancellation()
             guard revision == self.sessionRevision else { throw CancellationError() }
-            try self.keychain.write(JSONEncoder().encode(updated), account: self.tokenAccount)
+            try self.keychain.write(JSONEncoder().encode(updated), account: self.tokenAccount, accessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly)
         }
         refreshFlight = task
         defer { refreshFlight = nil }
@@ -265,10 +285,14 @@ nonisolated final class NativeHTTP: NSObject, URLSessionTaskDelegate, @unchecked
     static let session = URLSession(configuration: .default, delegate: NativeHTTP(), delegateQueue: nil)
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         var next = request
-        if request.url?.host != response.url?.host || request.url?.scheme != response.url?.scheme || request.url?.port != response.url?.port {
+        let oldScheme = response.url?.scheme?.lowercased()
+        let newScheme = request.url?.scheme?.lowercased()
+        let oldHost = response.url?.host?.lowercased()
+        let newHost = request.url?.host?.lowercased()
+        if newHost != oldHost || newScheme != oldScheme || request.url?.port != response.url?.port {
             for header in ["Authorization", "X-Kitabim-Client-Token", "Cookie"] { next.setValue(nil, forHTTPHeaderField: header) }
         }
-        if response.url?.scheme == "https" && request.url?.scheme != "https" { completionHandler(nil) }
+        if oldScheme == "https" && newScheme != "https" { completionHandler(nil) }
         else { completionHandler(next) }
     }
 }

@@ -132,14 +132,28 @@ struct NativeCover: View {
             try await Task.sleep(for: .milliseconds(75))
             if let cached = Self.cache.object(forKey: key) { image = cached; return }
             let data: Data
-            if url.host == base.host && url.scheme == base.scheme && url.port == base.port && url.path.hasPrefix("/api/") {
+            let maxBytes = 20 * 1024 * 1024
+            if url.host?.lowercased() == base.host?.lowercased(),
+               url.scheme?.lowercased() == base.scheme?.lowercased(),
+               url.port == base.port,
+               url.path.hasPrefix("/api/covers/") {
                 data = try await NativeConnection.shared.send(String(url.path.dropFirst(5)), query: URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? [])
             } else {
                 // Storage/CDN requests receive no bearer or App Attest credentials.
                 var request = URLRequest(url: url); request.httpShouldHandleCookies = false
-                let (bytes, response) = try await URLSession.shared.data(for: request)
-                try NativeConnection.check(response, bytes); data = bytes
+                let (bytes, response) = try await NativeHTTP.session.bytes(for: request)
+                guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                      http.expectedContentLength <= Int64(maxBytes) else { throw ConnectionError.invalidResponse }
+                var buffer = Data()
+                if http.expectedContentLength > 0 { buffer.reserveCapacity(Int(http.expectedContentLength)) }
+                for try await byte in bytes {
+                    try Task.checkCancellation()
+                    buffer.append(byte)
+                    guard buffer.count <= maxBytes else { throw ConnectionError.invalidResponse }
+                }
+                data = buffer
             }
+            guard data.count <= maxBytes else { throw ConnectionError.invalidResponse }
             try Task.checkCancellation()
             let thumbnail = try await CoverDecoder.shared.thumbnail(data, maxPixels: maxPixels)
             try Task.checkCancellation()

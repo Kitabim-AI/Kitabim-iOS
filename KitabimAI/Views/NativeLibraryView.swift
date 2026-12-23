@@ -276,6 +276,9 @@ struct NativeLibraryView: View {
             if !synopsis.isEmpty {
                 Text((try? AttributedString(markdown: synopsis)) ?? AttributedString(synopsis))
                     .lineLimit(expanded.contains(book.id) ? nil : 3).lineSpacing(5)
+                    .environment(\.openURL, OpenURLAction { url in
+                        NativeLinks.isAllowedExternalURL(url) ? .systemAction : .discarded
+                    })
                 Button { if !expanded.insert(book.id).inserted { expanded.remove(book.id) } } label: {
                     Text(expanded.contains(book.id) ? "يىغىش" : "داۋامى").underline().foregroundStyle(.yellow)
                 }
@@ -686,6 +689,7 @@ struct NativeReaderView: View {
 
     private func loadContents() async {
         do {
+            guard NativeServices.validID(bookID) else { throw ConnectionError.invalidResponse }
             let pages = try await NativeServices.value("books/\(bookID)/pages",
                 query: [.init(name: "skip", value: "0"), .init(name: "limit", value: "20")])
             try Task.checkCancellation()
@@ -699,6 +703,7 @@ struct NativeReaderView: View {
 
     private func loadSummary() async {
         do {
+            guard NativeServices.validID(bookID) else { throw ConnectionError.invalidResponse }
             let result = try await NativeServices.value("books/\(bookID)/summary")
             summary = result.text.isEmpty ? result["summary"].text : result.text
             panel = .summary
@@ -760,6 +765,7 @@ private struct ReaderPage: View {
             error = nil
             do {
                 try await Task.sleep(for: .milliseconds(60))
+                guard NativeServices.validID(bookID) else { throw ConnectionError.invalidResponse }
                 let result = try await NativeServices.value("books/\(bookID)/pages/\(number)")
                 try Task.checkCancellation()
                 display = result["displayPageNumber"].text

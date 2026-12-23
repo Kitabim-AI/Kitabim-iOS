@@ -1,6 +1,8 @@
 import Foundation
 import Combine
 import AuthenticationServices
+import CryptoKit
+import Security
 import UIKit
 #if canImport(GoogleSignIn)
 import GoogleSignIn
@@ -13,7 +15,23 @@ import GoogleSignIn
     @Published var busy = false
     @Published var config: APIValue = .null
     private var appleState: String?
+    private var appleNonce: String?
     private let names = NativeKeychain()
+    private var invalidationObserver: NSObjectProtocol?
+    init() {
+        invalidationObserver = NotificationCenter.default.addObserver(
+            forName: NativeConnection.sessionDidInvalidate,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.user = nil }
+        }
+    }
+    private static func randomNonce(length: Int = 32) -> String? {
+        var bytes = [UInt8](repeating: 0, count: length)
+        guard SecRandomCopyBytes(kSecRandomDefault, length, &bytes) == errSecSuccess else { return nil }
+        return bytes.map { String(format: "%02x", $0) }.joined()
+    }
     func start() async {
         do {
             config = try await NativeServices.value("config")
@@ -24,23 +42,32 @@ import GoogleSignIn
     func prepareApple(_ request: ASAuthorizationAppleIDRequest) {
         let state = UUID().uuidString
         appleState = state; request.state = state; request.requestedScopes = [.fullName, .email]
+        if let nonce = Self.randomNonce() {
+            appleNonce = nonce
+            request.nonce = SHA256.hash(data: Data(nonce.utf8)).map { String(format: "%02x", $0) }.joined()
+        } else {
+            appleNonce = nil
+        }
     }
     func apple(_ result: Result<ASAuthorization, Error>) async {
-        busy = true; error = nil; defer { busy = false }
+        busy = true; error = nil
+        let expectedState = appleState
+        let rawNonce = appleNonce
+        defer { busy = false; appleState = nil; appleNonce = nil }
         do {
             let authorization = try result.get()
             guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
-                  let expected = appleState, credential.state == expected,
+                  let expected = expectedState, credential.state == expected,
                   let bytes = credential.identityToken, let token = String(data: bytes, encoding: .utf8) else {
                 throw ConnectionError.configuration("Apple did not return a valid identity token.")
             }
-            appleState = nil
             let account = "apple-name." + credential.user
             if let fullName = credential.fullName {
                 let name = PersonNameComponentsFormatter().string(from: fullName)
                 if !name.isEmpty { try names.write(Data(name.utf8), account: account) }
             }
             var body = ["identityToken": token]
+            if let rawNonce { body["nonce"] = rawNonce }
             if let cached = try names.read(account), let name = String(data: cached, encoding: .utf8) { body["displayName"] = name }
             try await exchange("apple", body: JSONEncoder().encode(body))
             try names.delete(account)

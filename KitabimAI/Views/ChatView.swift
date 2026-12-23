@@ -90,7 +90,7 @@ struct ChatView: View {
         if mode == .question { selectedSample = nil; chatQuestion = query; chatID = UUID(); menuOpen = false; screen = 2 }
     }
     private func handleLink(_ url: URL) {
-        guard url.scheme == "https", url.host == "kitabim.ai" else { return }
+        guard url.scheme?.lowercased() == "https", url.host?.lowercased() == "kitabim.ai" else { return }
         let parts = url.pathComponents.filter { $0 != "/" }
         if parts.count >= 2, parts[0] == "books", NativeServices.validID(parts[1]) {
             reader = .init(bookID: parts[1], page: parts.count > 2 ? max(1, Int(parts[2]) ?? 1) : 1)

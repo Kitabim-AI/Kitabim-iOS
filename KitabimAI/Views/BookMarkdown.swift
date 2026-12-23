@@ -145,7 +145,7 @@ struct BookMarkdown: View {
                     }
                     return .handled
                 }
-                return ["http", "https", "mailto"].contains(url.scheme ?? "") ? .systemAction : .discarded
+                return NativeLinks.isAllowedExternalURL(url) ? .systemAction : .discarded
             })
     }
 }

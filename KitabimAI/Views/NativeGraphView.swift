@@ -42,12 +42,14 @@ private struct GraphCanvas: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
+        config.preferences.javaScriptCanOpenWindowsAutomatically = false
         config.userContentController.add(context.coordinator, name: "graph")
         let view = WKWebView(frame: .zero, configuration: config)
         view.navigationDelegate = context.coordinator
         view.scrollView.isScrollEnabled = false
         view.isOpaque = false
         if let url = Bundle.main.url(forResource: "KitabimGraph", withExtension: "html") {
+            context.coordinator.bundledURL = url.standardizedFileURL
             view.loadFileURL(url, allowingReadAccessTo: url)
         } else { Task { failed() } }
         return view
@@ -62,11 +64,21 @@ private struct GraphCanvas: UIViewRepresentable {
     }
     final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         var parent: GraphCanvas
+        var bundledURL: URL?
         var ready = false
         var lastRevision: UUID?
         var lastSelection: String?
         var lastFull = false
         init(_ parent: GraphCanvas) { self.parent = parent }
+        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            guard let target = navigationAction.request.url else { decisionHandler(.cancel); return }
+            if target.absoluteString == "about:blank" { decisionHandler(.allow); return }
+            if let bundledURL, target.isFileURL, target.standardizedFileURL == bundledURL {
+                decisionHandler(.allow)
+            } else {
+                decisionHandler(.cancel)
+            }
+        }
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             // WebKit has its own font registry. Pass only the bundled typeface.
             if let url = KitabimStyle.fontURL, let data = try? Data(contentsOf: url, options: .mappedIfSafe) {
