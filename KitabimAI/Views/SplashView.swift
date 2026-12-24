@@ -14,17 +14,9 @@ struct SplashView: View {
                     .frame(width: geometry.size.width, height: geometry.size.height)
                     .accessibilityHidden(true)
 
-                // The original PNG contains a printed spinner at this location.
-                // An opaque badge hides it completely; the native indicator above
-                // the badge animates independently of the background image.
-                RoundedRectangle(cornerRadius: min(badgeWidth, badgeHeight) / 2)
-                    .fill(Color(red: 0.24, green: 0.14, blue: 0.23))
-                    .frame(width: badgeWidth, height: badgeHeight)
-                    .overlay {
-                        KitabimSplashSpinner()
-                            .frame(width: 37, height: 37)
-                            .scaleEffect(spinnerSize / 37)
-                    }
+                KitabimSplashSpinner()
+                    .frame(width: 37, height: 37)
+                    .scaleEffect(spinnerSize / 37)
                     .position(x: geometry.size.width * 0.5,
                               y: geometry.size.height * 0.844)
             }
@@ -39,7 +31,7 @@ private struct KitabimSplashSpinner: UIViewRepresentable {
         indicator.color = .white
         indicator.hidesWhenStopped = false
         indicator.isAccessibilityElement = true
-        indicator.accessibilityLabel = "يۈكلىنىۋاتىدۇ"
+        indicator.accessibilityLabel = "ئېچىلىۋاتىدۇ ..."
         indicator.startAnimating()
         return indicator
     }
