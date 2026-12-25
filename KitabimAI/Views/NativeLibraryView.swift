@@ -10,7 +10,7 @@ nonisolated private struct LibraryShowcase: Sendable {
         let title: String
         let subtitle: String
         let books: [NativeBook]
-        let collection: (title: String, query: String)?
+        let collection: (title: String, query: String, isAuthor: Bool)?
         let startsCollections: Bool
     }
     let questions: [String: APIValue]
@@ -39,7 +39,7 @@ nonisolated private struct LibraryShowcase: Sendable {
                 .filter { seen.insert($0.id).inserted }
             guard !books.isEmpty || collection != nil else { return }
             result.append(Row(id: id, title: title, subtitle: subtitle, books: books,
-                              collection: collection.map { ($0["title"].text, $0["filterQuery"].text) },
+                              collection: collection.map { ($0["title"].text, $0["filterQuery"].text, $0["kind"].text == "author") },
                               startsCollections: first))
         }
         append("popular", "ئەڭ كۆپ ئوقۇلغان 10 كىتاب", value["mostViewed"].list,
@@ -60,6 +60,7 @@ nonisolated private struct LibraryShowcase: Sendable {
 }
 
 struct NativeLibraryView: View {
+    @Environment(\.kitabimLanguage) private var lang
     @State private var showcase = LibraryShowcase(.null)
     @State private var books: [NativeBook] = []
     @State private var query = ""
@@ -71,7 +72,7 @@ struct NativeLibraryView: View {
     @State private var receivedCount = 0
     @State private var paginationError: String?
     @State private var loadedFilter: [String] = []
-    private var filterKey: [String] { [query, category, sort] }
+    private var filterKey: [String] { [lang.rawValue, query, category, sort] }
     @State private var catalogTotal: Int?
     @State private var loading = false
     @State private var generation = UUID()
@@ -85,7 +86,6 @@ struct NativeLibraryView: View {
     }
     @Binding var tab: Tab
     @State private var slide: Int? = 0
-    @State private var expanded: Set<String> = []
     @State private var marked: Set<String> = []
     @State private var marking = false
     @State private var signIn = false
@@ -101,13 +101,13 @@ struct NativeLibraryView: View {
                     Button { tab = option } label: {
                         HStack(spacing: 6) {
                             Image(systemName: option.icon).font(.system(size: 15, weight: .medium))
-                            if active { Text(option.title).font(KitabimStyle.font(14)).lineLimit(2) }
+                            if active { Text(lang.label(option.title)).font(KitabimStyle.font(14)).lineLimit(2) }
                         }
                         .padding(.horizontal, 10).frame(minWidth: 44, minHeight: 44)
                         .foregroundStyle(active ? Color.white : Color.primary)
                         .background(active ? blue : Color(uiColor: .secondarySystemGroupedBackground),
                                     in: UnevenRoundedRectangle(topLeadingRadius: 12, topTrailingRadius: 12))
-                    }.buttonStyle(.plain).accessibilityLabel(Text(option.title))
+                    }.buttonStyle(.plain).accessibilityLabel(Text(lang.label(option.title)))
                         .accessibilityAddTraits(active ? .isSelected : [])
                 }
                 Spacer(minLength: 0)
@@ -121,7 +121,7 @@ struct NativeLibraryView: View {
                             Button { choosingCategory = true } label: {
                                 HStack(spacing: 8) {
                                     Image(systemName: "square.grid.2x2")
-                                    Text(category.isEmpty ? "تۈرلەر" : category).lineLimit(2)
+                                    Text(category.isEmpty ? lang.label("تۈرلەر") : lang.categoryName(category)).lineLimit(2)
                                     Image(systemName: "chevron.down").font(.caption)
                                 }.font(KitabimStyle.font(15)).padding(.horizontal, 12).frame(minHeight: 44)
                                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 13))
@@ -129,15 +129,15 @@ struct NativeLibraryView: View {
                             }.tint(KitabimStyle.blue)
                             Spacer()
                             let count = tab == .showcase ? catalogTotal ?? showcase.total ?? total : total
-                            Label { Text(verbatim: "\(NativeCatalog.count(count)) كىتاب") } icon: { Image(systemName: "book") }
+                            Label { Text(verbatim: "\(NativeCatalog.count(count)) \(lang.label("كىتاب"))") } icon: { Image(systemName: "book") }
                                 .font(KitabimStyle.font(14)).foregroundStyle(KitabimStyle.blue)
                                 .padding(.horizontal, 12).padding(.vertical, 6)
                                 .background(blue.opacity(0.1), in: Capsule())
                         }
                         if tab == .all { filters }
                         if let error {
-                            Text(error).foregroundStyle(.red)
-                            Button("قايتا سىناش") { Task { await fetchShowcase(); await load(reset: true) } }
+                            Text(lang.label(error)).foregroundStyle(.red)
+                            Button(lang.label("قايتا سىناش")) { Task { await fetchShowcase(); await load(reset: true) } }
                         }
                         if tab == .showcase && !showcase.featured.isEmpty {
                             featured
@@ -148,8 +148,8 @@ struct NativeLibraryView: View {
                             }
                             if receivedCount < total && loadedFilter == filterKey && !loading {
                                 if let paginationError {
-                                    Text(paginationError).foregroundStyle(.red)
-                                    Button("قايتا سىناش") { Task { await load(reset: false) } }
+                                    Text(lang.label(paginationError)).foregroundStyle(.red)
+                                    Button(lang.label("قايتا سىناش")) { Task { await load(reset: false) } }
                                 } else {
                                     ProgressView().frame(maxWidth: .infinity)
                                         .onScrollVisibilityChange(threshold: 0.01) { visible in
@@ -182,17 +182,17 @@ struct NativeLibraryView: View {
         }
         .sheet(isPresented: $choosingCategory) {
             LibraryCategories(items: showcase.categories, selection: $category)
-                .environment(\.layoutDirection, .rightToLeft)
+                .environment(\.layoutDirection, lang.direction)
                 .presentationDetents([.large]).presentationDragIndicator(.visible)
         }
         .sheet(item: $preview) { book in
-            BookPreview(bookID: book.id, title: book.title, author: book.author, cover: book.coverUrl,
+            BookPreview(bookID: book.id, title: book.title, author: book.author, english: book.english, cover: book.coverUrl,
                         saved: Binding(get: { marked.contains(book.id) }, set: { if $0 { marked.insert(book.id) } }))
         }
         .fullScreenCover(item: $destination) { NativeReaderView(bookID: $0.bookID, initialPage: $0.page) }
         .sheet(item: $featuredChat) { request in
             NativeChatView(bookID: request.bookID, initialSample: request.sample)
-                .environment(\.layoutDirection, .rightToLeft)
+                .environment(\.layoutDirection, lang.direction)
         }
         .sheet(isPresented: $signIn) { NativeSignInView() }
     }
@@ -208,7 +208,7 @@ struct NativeLibraryView: View {
     }
     @ViewBuilder private var filters: some View {
         HStack {
-            Text("تىزىش:")
+            Text(lang.label("تىزىش:"))
             KitabimDropdown(label: "تەرتىپ", selection: $sort, options: [
                 ("uploadDate", "يېڭى"), ("readCount", "كۆپ ئوقۇلغان"), ("title", "نامى"),
                 ("author", "ئاپتور"), ("totalPages", "بەت سانى"), ("shortest", "قىسقا كىتابلار")
@@ -216,11 +216,11 @@ struct NativeLibraryView: View {
         }
         HStack(spacing: 10) {
             NativeMenuIcon(name: "search").foregroundStyle(KitabimStyle.blue).frame(width: 36)
-            TextField("كىتاب نامى، ئاپتورى ياكى تۈرى بويىچە كىتاب ئىزدەڭ...", text: $query)
+            TextField(lang.label("كىتاب نامى، ئاپتورى ياكى تۈرى بويىچە كىتاب ئىزدەڭ..."), text: $query)
                 .font(KitabimStyle.font(16)).submitLabel(.search)
             if !query.isEmpty {
                 Button { query = "" } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }
-                    .accessibilityLabel("تېكىستنى تازىلاش")
+                    .accessibilityLabel(lang.label("تېكىستنى تازىلاش"))
             }
         }.kitabimInput()
     }
@@ -258,33 +258,35 @@ struct NativeLibraryView: View {
     }
 
     private func feature(_ book: NativeBook, _ item: APIValue) -> some View {
-        let synopsis = item["synopsis"].text
+        let synopsis = lang.preferred(item["synopsis"].text, english: item["synopsisEn"].text)
+        let localizedSynopsis = lang.preferred(synopsis, english: item["synopsis_en"].text)
         return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 12) {
                 Button { preview = book } label: {
                     NativeCover(bookID: book.id, value: book.coverUrl).frame(width: 116, height: 164)
                 }
                 VStack(alignment: .leading, spacing: 9) {
-                    Text(book.title).font(KitabimStyle.font(21).bold()).accessibilityAddTraits(.isHeader)
-                    Text(book.author).foregroundStyle(.yellow)
-                    Text("\(book.totalPages) بەت  ·  \(book.readCount ?? 0) قېتىم ئوقۇلدى").foregroundStyle(.white.opacity(0.85))
+                    Text(lang.bookTitle(book.title, book.english)).font(KitabimStyle.font(21).bold()).accessibilityAddTraits(.isHeader)
+                    Text(lang.bookAuthor(book.author, book.english)).foregroundStyle(.yellow)
+                    Text("\(book.totalPages) \(lang.label("بەت"))  ·  \(book.readCount ?? 0) \(lang.label("قېتىم ئوقۇلدى"))").foregroundStyle(.white.opacity(0.85))
                     if let name = book.categories?.first {
-                        Button(name) { category = name }.padding(6).background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 8))
+                        Button(lang.categoryName(name)) { category = name }.padding(6).background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 8))
                     }
                 }
             }
-            if !synopsis.isEmpty {
-                Text((try? AttributedString(markdown: synopsis)) ?? AttributedString(synopsis))
-                    .lineLimit(expanded.contains(book.id) ? nil : 3).lineSpacing(5)
-                    .environment(\.openURL, OpenURLAction { url in
-                        NativeLinks.isAllowedExternalURL(url) ? .systemAction : .discarded
-                    })
-                Button { if !expanded.insert(book.id).inserted { expanded.remove(book.id) } } label: {
-                    Text(expanded.contains(book.id) ? "يىغىش" : "داۋامى").underline().foregroundStyle(.yellow)
-                }
+            if !localizedSynopsis.isEmpty {
+                Button { preview = book } label: {
+                    VStack(alignment: .leading, spacing: 10) {
+                        let excerpt = lang.display(localizedSynopsis, markdown: true)
+                        let plain = (try? AttributedString(markdown: excerpt)).map { String($0.characters) }
+                        Text(plain ?? excerpt)
+                            .lineLimit(3).lineSpacing(5).multilineTextAlignment(.leading)
+                        Text(lang.label("داۋامى")).underline().foregroundStyle(.yellow)
+                    }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                }.buttonStyle(.plain)
             }
             Button { destination = .init(bookID: book.id) } label: {
-                Label("ئوقۇش", systemImage: "book").frame(maxWidth: .infinity, minHeight: 44)
+                Label(lang.label("ئوقۇش"), systemImage: "book").frame(maxWidth: .infinity, minHeight: 44)
                     .foregroundStyle(.black).background(.white, in: RoundedRectangle(cornerRadius: 12))
             }
             HStack(spacing: 8) {
@@ -293,11 +295,11 @@ struct NativeLibraryView: View {
                         .object(["question": item["sampleQuestion"], "id": item["sampleEvalId"], "bookId": .string(book.id), "isGlobal": .bool(false)])
                     featuredChat = ChatRequest(bookID: book.id, sample: sample)
                 } label: {
-                    Label("زېرەكچاقتىن سوراش", systemImage: "bubble.left").frame(maxWidth: .infinity, minHeight: 44)
+                    Label(lang.label("زېرەكچاقتىن سوراش"), systemImage: "bubble.left").frame(maxWidth: .infinity, minHeight: 44)
                         .background(.cyan.opacity(0.2), in: RoundedRectangle(cornerRadius: 12))
                 }
                 Button { mark(book) } label: {
-                    Label(marked.contains(book.id) ? "قوشۇلدى" : "خەتكۈشكە قوشۇش", systemImage: marked.contains(book.id) ? "bookmark.fill" : "bookmark")
+                    Label(lang.label(marked.contains(book.id) ? "قوشۇلدى" : "خەتكۈشكە قوشۇش"), systemImage: marked.contains(book.id) ? "bookmark.fill" : "bookmark")
                         .frame(maxWidth: .infinity, minHeight: 44).background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
                 }.disabled(marking || marked.contains(book.id))
             }
@@ -318,14 +320,16 @@ struct NativeLibraryView: View {
         ForEach(showcase.rows) { row in
             VStack(alignment: .leading, spacing: 10) {
                 if row.startsCollections {
-                    Text("كۆپ توملۇق ئەسەرلەر ۋە ئاپتورلار توپلىمى").font(KitabimStyle.font(20).bold())
+                    Text(lang.label("كۆپ توملۇق ئەسەرلەر ۋە ئاپتورلار توپلىمى")).font(KitabimStyle.font(20).bold())
                 }
                 if let collection = row.collection {
-                    Button(collection.title) { query = collection.query; tab = .all }
+                    let english = row.books.first?.english
+                    let translated = collection.isAuthor ? english?.author : english?.title
+                    Button(lang.display(lang.preferred(collection.title, english: translated))) { query = collection.query; tab = .all }
                 }
                 if !row.books.isEmpty {
                     HStack {
-                        Text(row.title).font(KitabimStyle.font(20, relativeTo: .title3).bold()).accessibilityAddTraits(.isHeader)
+                        Text(sectionTitle(row)).font(KitabimStyle.font(20, relativeTo: .title3).bold()).accessibilityAddTraits(.isHeader)
                         if row.id.hasPrefix("category-") || row.id == "quick" {
                             Spacer()
                             Button {
@@ -334,12 +338,12 @@ struct NativeLibraryView: View {
                                 sort = row.id == "quick" ? "shortest" : "uploadDate"
                                 tab = .all
                             } label: {
-                                Label("ھەممىسىنى كۆرۈش", systemImage: "chevron.forward")
+                                Label(lang.label("ھەممىسىنى كۆرۈش"), systemImage: "chevron.forward")
                                     .font(KitabimStyle.font(14)).frame(minHeight: 44)
                             }.tint(KitabimStyle.blue)
                         }
                     }
-                    if !row.subtitle.isEmpty { Text(row.subtitle).font(KitabimStyle.font(14)).foregroundStyle(.secondary) }
+                    if !row.subtitle.isEmpty { Text(lang.label(row.subtitle)).font(KitabimStyle.font(14)).foregroundStyle(.secondary) }
                     ScrollView(.horizontal) {
                         LazyHStack(alignment: .top, spacing: 16) {
                             ForEach(row.books) { book in
@@ -367,19 +371,19 @@ struct NativeLibraryView: View {
                         .overlay { NativeCover(bookID: book.id, value: book.coverUrl, style: .grid) }
                         .overlay(alignment: .topTrailing) {
                             if let count = item["questionCount"].int {
-                                Label("\(count) سوئال", systemImage: "sparkles")
+                                Label("\(count) \(lang.label("سوئال"))", systemImage: "sparkles")
                                     .font(KitabimStyle.font(11)).foregroundStyle(.yellow)
                                     .padding(.horizontal, 8).padding(.vertical, 4)
                                     .background(.black.opacity(0.8), in: Capsule()).padding(7)
                             }
                         }
-                    Text(book.title).font(KitabimStyle.font(14)).lineLimit(1)
+                    Text(lang.bookTitle(book.title, book.english)).font(KitabimStyle.font(14)).lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             .contextMenu {
-                Button("ئوقۇش", systemImage: "book") { destination = .init(bookID: book.id) }
-                Button("خەتكۈشكە قوشۇش", systemImage: "bookmark") { mark(book) }
+                Button(lang.label("ئوقۇش"), systemImage: "book") { destination = .init(bookID: book.id) }
+                Button(lang.label("خەتكۈشكە قوشۇش"), systemImage: "bookmark") { mark(book) }
                     .disabled(marking || marked.contains(book.id))
             }
             Button {
@@ -387,20 +391,20 @@ struct NativeLibraryView: View {
                     "bookId": .string(book.id), "isGlobal": .bool(false)])
                 featuredChat = ChatRequest(bookID: book.id, sample: sample)
             } label: {
-                Text(verbatim: question).font(KitabimStyle.font(12))
+                Text(verbatim: lang.display(question)).font(KitabimStyle.font(12))
                     .lineLimit(2, reservesSpace: true).truncationMode(.tail)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .padding(.horizontal, 10).padding(.vertical, 6)
                     .background(.secondary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12))
                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(.secondary.opacity(0.2)))
-            }.accessibilityLabel(Text(verbatim: question))
+            }.accessibilityLabel(Text(verbatim: lang.display(question)))
             Button {
                 featuredChat = ChatRequest(bookID: book.id, sample: nil)
             } label: {
                 HStack(spacing: 5) {
                     NativeMenuIcon(name: "bot", size: 14)
-                    Text("زېرەكچاقتىن سوراش").font(KitabimStyle.font(12).bold()).minimumScaleFactor(0.85)
+                    Text(lang.label("زېرەكچاقتىن سوراش")).font(KitabimStyle.font(12).bold()).minimumScaleFactor(0.85)
                     Spacer(minLength: 0)
                     Image(systemName: "arrow.forward").font(.caption)
                 }.padding(.horizontal, 9).frame(maxWidth: .infinity, minHeight: 44)
@@ -411,12 +415,21 @@ struct NativeLibraryView: View {
         }.buttonStyle(.plain).padding(10)
             .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
             .shadow(color: .black.opacity(0.09), radius: 4, y: 2)
-            .environment(\.layoutDirection, .rightToLeft)
+            .environment(\.layoutDirection, lang.direction)
+    }
+
+    private func sectionTitle(_ row: LibraryShowcase.Row) -> String {
+        if row.id.hasPrefix("category-") { return lang.categoryName(row.title) }
+        guard let collection = row.collection, lang == .en else { return lang.label(row.title) }
+        if collection.isAuthor {
+            return row.title.components(separatedBy: "•").map { lang.categoryName($0.trimmingCharacters(in: .whitespaces)) }.joined(separator: " • ")
+        }
+        return lang.preferred(row.title, english: row.books.first?.english.author)
     }
 
     private func card(_ book: NativeBook) -> some View {
         CatalogBookCard(bookID: book.id, cover: book.coverUrl, title: book.title,
-                        author: book.author, pages: book.totalPages, reads: book.readCount)
+                        author: book.author, english: book.english, pages: book.totalPages, reads: book.readCount)
     }
     private func load(reset: Bool) async {
         guard reset || (!loading && loadedFilter == filterKey && receivedCount < total) else { return }
@@ -425,7 +438,7 @@ struct NativeLibraryView: View {
         loading = true; error = nil; defer { if generation == token { loading = false } }
         let next = reset ? 1 : page + 1
         do {
-            let result = try await NativeServices.value("books/", query: NativeCatalog.books(query: query, category: category, sort: sort, page: next))
+            let result = try await NativeServices.value("books/", query: NativeCatalog.books(query: lang.input(query), category: category, sort: sort, page: next))
             let entries = try result["books"].decoded([NativeBook].self)
             try Task.checkCancellation()
             guard generation == token else { return }
@@ -450,6 +463,7 @@ extension APIValue {
 }
 
 struct NativeReaderView: View {
+    @AppStorage(KitabimLanguage.preference) private var lang: KitabimLanguage = .ug
     let bookID: String
     var initialPage = 1
     var resume = true
@@ -470,7 +484,7 @@ struct NativeReaderView: View {
         let blocks: [BookBlock]
     }
     @State private var toc: [ContentsPage] = []
-    @State private var summary = ""
+    @State private var summary: BookSummary?
     @State private var bookmarkName = ""
     @State private var bookmarkQuote = ""
     @State private var saving = false
@@ -498,11 +512,12 @@ struct NativeReaderView: View {
             header
             if let book {
                 readingArea(book)
+                    .environment(\.layoutDirection, lang.readingScript.direction)
             } else if let error {
                 ContentUnavailableView {
-                    Text(error)
+                    Text(lang.label(error))
                 } actions: {
-                    Button("قايتا سىناش") { retry += 1 }
+                    Button(lang.label("قايتا سىناش")) { retry += 1 }
                 }
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -512,11 +527,12 @@ struct NativeReaderView: View {
         .toolbar(.hidden, for: .navigationBar)
         .statusBarHidden(fullscreen)
         .persistentSystemOverlays(fullscreen ? .hidden : .automatic)
-        .environment(\.layoutDirection, .rightToLeft)
+        .environment(\.layoutDirection, lang.direction)
         .task(id: retry) { if book == nil { await openBook() } }
         .sheet(item: $panel) { selection in
-            panelContent(selection).environment(\.layoutDirection, .rightToLeft)
+            panelContent(selection).environment(\.layoutDirection, lang.direction)
         }
+        .environment(\.kitabimLanguage, lang)
     }
 
     private var header: some View {
@@ -527,26 +543,33 @@ struct NativeReaderView: View {
                         .frame(width: 40, height: 40)
                         .background(KitabimStyle.blue, in: RoundedRectangle(cornerRadius: 12))
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(book?.title ?? "كىتاب").font(KitabimStyle.font(18).bold()).lineLimit(1)
-                        if let book { Text(book.author).font(KitabimStyle.font(13)).foregroundStyle(.secondary).lineLimit(1) }
+                        Text(book.map { lang.bookTitle($0.title, $0.english) } ?? lang.label("كىتاب")).font(KitabimStyle.font(18).bold()).lineLimit(1)
+                        if let book { Text(lang.bookAuthor(book.author, book.english)).font(KitabimStyle.font(13)).foregroundStyle(.secondary).lineLimit(1) }
                     }
                     Spacer()
+                    LanguagePicker().frame(width: 44, height: 44).foregroundStyle(KitabimStyle.blue)
                     Button { dismiss() } label: { icon("xmark", "تاقاش") }
                 }.padding(.top, 6)
             }
             HStack(spacing: 0) {
-                if fullscreen { Button { dismiss() } label: { icon("xmark", "تاقاش") } }
+                if fullscreen {
+                    Button { dismiss() } label: { icon("xmark", "تاقاش") }
+                    LanguagePicker().frame(width: 44, height: 44)
+                }
                 Menu {
-                    ShareLink(item: NativeLinks.share(bookID: bookID)) { Label("كىتابنى ھەمبەھىرلەش", systemImage: "book") }
-                    ShareLink(item: NativeLinks.share(bookID: bookID, page: page)) { Label("بەتنى ھەمبەھىرلەش", systemImage: "doc") }
+                    ShareLink(item: NativeLinks.share(bookID: bookID)) { Label(lang.label("كىتابنى ھەمبەھىرلەش"), systemImage: "book") }
+                    ShareLink(item: NativeLinks.share(bookID: bookID, page: page)) { Label(lang.label("بەتنى ھەمبەھىرلەش"), systemImage: "doc") }
                 } label: { icon("square.and.arrow.up", "ھەمبەھىرلەش") }
                 Button { actionError = nil; panel = .bookmark } label: { icon("bookmark", "خەتكۈش") }
                 Button { sizing.toggle() } label: { icon("textformat.size", "خەت چوڭلۇقى") }
                 Button { actionError = nil; panel = .contents } label: { icon("list.bullet", "مۇندەرىجە") }
                 Spacer(minLength: 0)
+                ViewThatFits(in: .horizontal) {
                 Text(verbatim: "\(page) / \(book?.totalPages ?? 0)")
-                    .font(.caption.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.65)
+                    .font(.caption.monospacedDigit()).fixedSize()
                     .environment(\.layoutDirection, .leftToRight)
+                    Color.clear.frame(width: 0, height: 0)
+                }
                 Button { fullscreen.toggle() } label: {
                     icon(fullscreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
                          fullscreen ? "تولۇق ئېكراندىن چىقىش" : "تولۇق ئېكران")
@@ -555,7 +578,7 @@ struct NativeReaderView: View {
             if sizing {
                 HStack {
                     Text("A−")
-                    Slider(value: $fontSize, in: 14...64, step: 2).accessibilityLabel("خەت چوڭلۇقى")
+                    Slider(value: $fontSize, in: 14...64, step: 2).accessibilityLabel(lang.label("خەت چوڭلۇقى"))
                     Text("A+")
                     Text(verbatim: "\(Int(fontSize))").monospacedDigit()
                 }.environment(\.layoutDirection, .leftToRight).padding(.bottom, 6)
@@ -584,7 +607,7 @@ struct NativeReaderView: View {
                 }
             }.scrollTargetLayout()
             if session.user == nil && book.totalPages > limit {
-                Text("مېھمان ئابونتلار پەقەت دەسلەپكى 20 بەتنىلا ئوقۇيالايدۇ. كىتابنى تولۇق ئوقۇش ئۈچۈن كىرىڭ ياكى تىزىملىتىڭ.")
+                Text(lang.label("مېھمان ئابونتلار پەقەت دەسلەپكى 20 بەتنىلا ئوقۇيالايدۇ. كىتابنى تولۇق ئوقۇش ئۈچۈن كىرىڭ ياكى تىزىملىتىڭ."))
                     .padding()
                 NativeSignInView()
             }
@@ -602,7 +625,7 @@ struct NativeReaderView: View {
             }.buttonStyle(.plain)
                 .padding(.trailing, 4)
                 .padding(.bottom, 88)
-                .accessibilityLabel("بۇ كىتابتىن سوئال سوراش")
+                .accessibilityLabel(lang.label("بۇ كىتابتىن سوئال سوراش"))
         }
     }
 
@@ -622,11 +645,11 @@ struct NativeReaderView: View {
             if session.user == nil { NativeSignInView() }
             else {
                 Form {
-                    Section("\(page)-بەت") {
-                        TextField("خەتكۈچ نامى", text: $bookmarkName)
-                        TextField("نەقىل (ئىختىيارىي)", text: $bookmarkQuote, axis: .vertical)
-                        if let actionError { Text(actionError).foregroundStyle(.red) }
-                        Button("خەتكۈچ ساقلاش") { Task { await saveBookmark() } }.disabled(saving)
+                    Section("\(page)-\(lang.label("بەت"))") {
+                        TextField(lang.label("خەتكۈچ نامى"), text: $bookmarkName)
+                        TextField(lang.label("نەقىل (ئىختىيارىي)"), text: $bookmarkQuote, axis: .vertical)
+                        if let actionError { Text(lang.label(actionError)).foregroundStyle(.red) }
+                        Button(lang.label("خەتكۈچ ساقلاش")) { Task { await saveBookmark() } }.disabled(saving)
                     }
                 }.presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
             }
@@ -635,9 +658,9 @@ struct NativeReaderView: View {
                 List {
                     Stepper("بەت: \(page)", value: Binding(get: { page }, set: { position = $0 }), in: 1...limit)
                     if book?.hasSummary == true {
-                        Button("قىسقىچە مەزمۇن") { Task { await loadSummary() } }
+                        Button(lang.label("قىسقىچە مەزمۇن")) { Task { await loadSummary() } }
                     }
-                    if let actionError { Text(actionError).foregroundStyle(.red) }
+                    if let actionError { Text(lang.label(actionError)).foregroundStyle(.red) }
                     ForEach(toc) { item in
                         Section {
                             BookMarkdown(blocks: item.blocks, size: 17, bookID: bookID, limit: limit) { target in
@@ -645,17 +668,23 @@ struct NativeReaderView: View {
                                 panel = nil
                             }.buttonStyle(.borderless)
                         } header: {
-                            Button("\(item.id)-بەت") {
+                            Button("\(item.id)-\(lang.label("بەت"))") {
                                 position = item.id
                                 panel = nil
                             }.disabled(!(1...limit).contains(item.id))
                         }
                     }
-                }.kitabimNavigationTitle("مۇندەرىجە")
+                }.kitabimNavigationTitle(lang.label("مۇندەرىجە"))
                 .task { if toc.isEmpty { await loadContents() } }
             }.presentationDragIndicator(.visible)
         case .summary:
-            ScrollView { NativeMarkdown(text: summary, fontSize: fontSize).padding() }
+            if let book {
+                ScrollView {
+                    BookSummaryView(bookID: bookID, title: book.title, author: book.author,
+                                    english: book.english, cover: book.coverUrl, summary: summary,
+                                    fontSize: fontSize).padding()
+                }.presentationDragIndicator(.visible)
+            }
         }
     }
 
@@ -705,7 +734,7 @@ struct NativeReaderView: View {
         do {
             guard NativeServices.validID(bookID) else { throw ConnectionError.invalidResponse }
             let result = try await NativeServices.value("books/\(bookID)/summary")
-            summary = result.text.isEmpty ? result["summary"].text : result.text
+            summary = BookSummary(result)
             panel = .summary
         } catch { actionError = error.localizedDescription }
     }
@@ -725,6 +754,7 @@ struct NativeReaderView: View {
 // Only visible and nearby pages start requests. A fixed placeholder keeps the
 // unloaded page range scrollable without fetching the entire book.
 private struct ReaderPage: View {
+    @Environment(\.kitabimLanguage) private var lang
     let bookID: String
     let number: Int
     let fontSize: CGFloat
@@ -747,12 +777,12 @@ private struct ReaderPage: View {
             if let blocks {
                 BookMarkdown(blocks: blocks, size: fontSize, bookID: bookID, limit: limit, jump: jump).textSelection(.enabled)
             } else if let error {
-                Text(error).foregroundStyle(.red)
-                Button("قايتا سىناش") { retry += 1 }
+                Text(lang.label(error)).foregroundStyle(.red)
+                Button(lang.label("قايتا سىناش")) { retry += 1 }
             } else {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 520)
             }
-            Text(verbatim: "\(display.isEmpty ? String(number) : display)-بەت")
+            Text(verbatim: "\(display.isEmpty ? String(number) : display)-\(lang.label("بەت"))")
                 .font(KitabimStyle.font(14)).foregroundStyle(KitabimStyle.blue)
                 .padding(.horizontal, 14).padding(.vertical, 6)
                 .background(KitabimStyle.blue.opacity(0.09), in: Capsule())
@@ -787,6 +817,7 @@ private struct ReaderPage: View {
 }
 
 private struct LibraryCategories: View {
+    @Environment(\.kitabimLanguage) private var lang
     let items: [APIValue]
     @Binding var selection: String
     @Environment(\.dismiss) private var dismiss
@@ -794,21 +825,21 @@ private struct LibraryCategories: View {
     @State private var alphabetical = false
 
     private var visible: [APIValue] {
-        let key = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let filtered = items.filter { key.isEmpty || $0["name"].text.localizedCaseInsensitiveContains(key) }
+        let key = lang.input(query).trimmingCharacters(in: .whitespacesAndNewlines)
+        let filtered = items.filter { key.isEmpty || lang.categoryName($0.categoryName).localizedCaseInsensitiveContains(key) || $0.categoryName.localizedCaseInsensitiveContains(key) }
         return filtered.sorted { a, b in
             if !alphabetical, a["count"].int != b["count"].int { return (a["count"].int ?? 0) > (b["count"].int ?? 0) }
-            return a["name"].text.compare(b["name"].text, locale: Locale(identifier: "ug")) == .orderedAscending
+            return lang.categoryName(a.categoryName).compare(lang.categoryName(b.categoryName), locale: Locale(identifier: lang.rawValue)) == .orderedAscending
         }
     }
     var body: some View {
         NavigationStack {
             VStack(spacing: 14) {
                 HStack {
-                    Text("بارلىق تۈرلەر").font(KitabimStyle.font(22).bold())
-                    Text("\(items.count) تۈرلەر").font(KitabimStyle.font(14)).foregroundStyle(.secondary)
+                    Text(lang.label("بارلىق تۈرلەر")).font(KitabimStyle.font(22).bold())
+                    Text("\(items.count) \(lang.label("تۈرلەر"))").font(KitabimStyle.font(14)).foregroundStyle(.secondary)
                     Spacer()
-                    Button("تاقاش") { dismiss() }
+                    Button(lang.label("تاقاش")) { dismiss() }
                 }
                 ReferenceSearch(prompt: "تۈر نامى بويىچە ئىزدەش...", text: $query)
                 HStack {
@@ -820,14 +851,14 @@ private struct LibraryCategories: View {
                         option("", nil)
                         ForEach(visible, id: \.categoryName) { item in option(item.categoryName, item["count"].int) }
                     }
-                    if visible.isEmpty { Text("نەتىجە يوق").padding() }
+                    if visible.isEmpty { Text(lang.label("نەتىجە يوق")).padding() }
                 }.scrollDismissesKeyboard(.immediately)
             }.padding().padding(.top, 10).background { KitabimBackground() }
         }.font(KitabimStyle.font(16))
     }
     private func sortButton(_ title: String, _ value: Bool) -> some View {
         Button { alphabetical = value } label: {
-            Text(title).frame(maxWidth: .infinity, minHeight: 44)
+            Text(lang.label(title)).frame(maxWidth: .infinity, minHeight: 44)
                 .foregroundStyle(alphabetical == value ? Color.white : Color.primary)
                 .background(alphabetical == value ? KitabimStyle.blue : Color.secondary.opacity(0.1), in: Capsule())
         }.buttonStyle(.plain)
@@ -835,7 +866,7 @@ private struct LibraryCategories: View {
     private func option(_ name: String, _ count: Int?) -> some View {
         Button { selection = name; dismiss() } label: {
             HStack(spacing: 6) {
-                Text(name.isEmpty ? "ھەممىسى" : name).multilineTextAlignment(.leading)
+                Text(name.isEmpty ? lang.label("ھەممىسى") : lang.categoryName(name)).multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
                 if let count { Text(String(count)).font(.caption).foregroundStyle(.secondary) }
                 if name == selection { Image(systemName: "checkmark").foregroundStyle(KitabimStyle.blue) }

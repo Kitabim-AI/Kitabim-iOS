@@ -36,6 +36,13 @@ nonisolated struct NativeBook: Decodable, Identifiable, Sendable {
     let id: String
     let title: String
     let author: String
+    let titleEn: String?
+    let authorEn: String?
+    private let title_en: String?
+    private let author_en: String?
+    var english: EnglishBookMetadata {
+        .init(title: titleEn ?? title_en, author: authorEn ?? author_en, volume: volume)
+    }
     let totalPages: Int
     let coverUrl: String?
     let volume: Int?
@@ -120,8 +127,13 @@ nonisolated struct NativeChatRequest: Encodable, Sendable {
     var exactPhrase = false
     var fromSampleQuestion = false
     var sampleEvalId: Int? = nil
+    static let invalidQuestion = "سوئالنى ئۇيغۇرچە ياكى ئىنگلىزچە 1–500 ھەرپ بىلەن يېزىڭ."
+
+    // Match the backend ChatRequest validator, including its Unicode code point limit.
     static func valid(_ text: String) -> Bool {
-        (1...500).contains(text.count) && text.unicodeScalars.contains {
+        (1...500).contains(text.unicodeScalars.count) && text.unicodeScalars.contains {
+            (0x41...0x5a).contains($0.value) || (0x61...0x7a).contains($0.value) ||
+            (0x0400...0x04ff).contains($0.value) ||
             (0x0600...0x06ff).contains($0.value) || (0xfb50...0xfdff).contains($0.value) || (0xfe70...0xfeff).contains($0.value)
         }
     }
@@ -288,7 +300,7 @@ nonisolated enum NativeCatalog {
     static func bookmarkGroups(_ items: [APIValue], matching query: String) -> [[APIValue]] {
         let key = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let filtered = items.filter { item in
-            key.isEmpty || ["bookTitle", "quoteText", "name"].contains { item[$0].text.localizedCaseInsensitiveContains(key) }
+            key.isEmpty || ["bookTitle", "bookTitleEn", "quoteText", "name"].contains { item[$0].text.localizedCaseInsensitiveContains(key) }
         }
         let grouped = Dictionary(grouping: filtered) { $0["bookId"].text }
         var seen = Set<String>()

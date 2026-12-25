@@ -88,6 +88,7 @@ nonisolated enum BookBlock: Sendable {
 }
 
 struct BookMarkdown: View {
+    @Environment(\.kitabimLanguage) private var lang
     let blocks: [BookBlock]
     let size: CGFloat
     let bookID: String
@@ -95,6 +96,7 @@ struct BookMarkdown: View {
     let jump: (Int) -> Void
 
     private func inline(_ value: String) -> Text {
+        let value = lang.readingScript.display(value, markdown: true)
         let parsed = try? AttributedString(markdown: value, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))
         return Text(parsed ?? AttributedString(value))
     }
@@ -137,6 +139,7 @@ struct BookMarkdown: View {
             }
         }.font(KitabimStyle.font(size)).lineSpacing(8).tint(KitabimStyle.blue)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .environment(\.layoutDirection, lang.readingScript.direction)
             .environment(\.openURL, OpenURLAction { url in
                 let link = url.absoluteString
                 for prefix in ["ref:\(bookID):", "#page-", "#page=", "page:"] where link.hasPrefix(prefix) {

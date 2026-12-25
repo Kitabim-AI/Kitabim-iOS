@@ -4,6 +4,7 @@ import UIKit
 import ImageIO
 
 struct NativeSignInView: View {
+    @Environment(\.kitabimLanguage) private var lang
     @ObservedObject private var session = NativeSession.shared
     var body: some View {
         VStack(spacing: 20) {
@@ -11,21 +12,85 @@ struct NativeSignInView: View {
             if let user = session.user {
                 Text(user.display_name).font(KitabimStyle.font(22, relativeTo: .title2))
                 Text(user.email).foregroundStyle(.secondary)
-                Button("چىقىش") { Task { await session.logout() } }.buttonStyle(.bordered)
+                Button(lang.label("چىقىش")) { Task { await session.logout() } }.buttonStyle(.bordered)
             } else {
                 SignInWithAppleButton(.signIn, onRequest: session.prepareApple) { result in
                     Task { await session.apple(result) }
                 }.frame(height: 48).disabled(session.busy)
-                Button("Google بىلەن كىرىش") { Task { await session.google() } }
+                Button(lang.label("Google بىلەن كىرىش")) { Task { await session.google() } }
                     .buttonStyle(.borderedProminent).disabled(session.busy)
             }
             if session.busy { ProgressView() }
-            if let error = session.error { Text(error).font(KitabimStyle.font(13, relativeTo: .footnote)).foregroundStyle(.red).textSelection(.enabled) }
-        }.padding(24).environment(\.layoutDirection, .rightToLeft)
+            if let error = session.error { Text(lang.label(error)).font(KitabimStyle.font(13, relativeTo: .footnote)).foregroundStyle(.red).textSelection(.enabled) }
+        }.padding(24).environment(\.layoutDirection, lang.direction)
     }
 }
 
 // Serialize decoding so a fast scroll cannot inflate many source images at once.
+// Each transfer owns one buffer. URLSession serializes its delegate callbacks.
+private nonisolated final class CoverTransfer: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    static let limit = 20 * 1024 * 1024
+    private static let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpCookieStorage = nil
+        config.urlCredentialStorage = nil
+        config.timeoutIntervalForRequest = 15
+        config.timeoutIntervalForResource = 30
+        config.httpMaximumConnectionsPerHost = 4
+        return URLSession(configuration: config, delegate: NativeHTTP(), delegateQueue: nil)
+    }()
+
+    private var buffer = Data()
+    private let result: AsyncThrowingStream<Data, Error>.Continuation
+
+    private init(_ result: AsyncThrowingStream<Data, Error>.Continuation) {
+        self.result = result
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask,
+                    didReceive response: URLResponse,
+                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+              response.expectedContentLength <= Self.limit else {
+            completionHandler(.cancel)
+            return
+        }
+        completionHandler(.allow)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        guard data.count <= Self.limit - buffer.count else {
+            dataTask.cancel()
+            return
+        }
+        buffer.append(data)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        if let error { result.finish(throwing: error) }
+        else if buffer.isEmpty { result.finish(throwing: ConnectionError.invalidResponse) }
+        else {
+            result.yield(buffer)
+            result.finish()
+        }
+    }
+
+    @concurrent static func fetch(_ url: URL) async throws -> Data {
+        try Task.checkCancellation()
+        var request = URLRequest(url: url)
+        request.httpShouldHandleCookies = false
+        let (stream, result) = AsyncThrowingStream<Data, Error>.makeStream()
+        let task = session.dataTask(with: request)
+        task.delegate = CoverTransfer(result)
+        result.onTermination = { [weak task] reason in
+            if case .cancelled = reason { task?.cancel() }
+        }
+        task.resume()
+        for try await data in stream { return data }
+        throw CancellationError()
+    }
+}
+
 private actor CoverDecoder {
     static let shared = CoverDecoder()
 
@@ -45,6 +110,7 @@ private actor CoverDecoder {
 }
 
 struct NativeCover: View {
+    @Environment(\.kitabimLanguage) private var lang
     let bookID: String
     var value: String? = nil
     enum Style { case fit, grid, reader }
@@ -75,7 +141,7 @@ struct NativeCover: View {
                     }.clipShape(RoundedRectangle(cornerRadius: 8))
             }
         }
-        .accessibilityLabel("كىتاب مۇقاۋىسى")
+        .accessibilityLabel(lang.label("كىتاب مۇقاۋىسى"))
         .task(id: "\(bookID)|\(value ?? "")|\(style)") { await load() }
         .onDisappear { if style != .reader { image = nil } }
     }
@@ -132,7 +198,6 @@ struct NativeCover: View {
             try await Task.sleep(for: .milliseconds(75))
             if let cached = Self.cache.object(forKey: key) { image = cached; return }
             let data: Data
-            let maxBytes = 20 * 1024 * 1024
             if url.host?.lowercased() == base.host?.lowercased(),
                url.scheme?.lowercased() == base.scheme?.lowercased(),
                url.port == base.port,
@@ -140,20 +205,9 @@ struct NativeCover: View {
                 data = try await NativeConnection.shared.send(String(url.path.dropFirst(5)), query: URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? [])
             } else {
                 // Storage/CDN requests receive no bearer or App Attest credentials.
-                var request = URLRequest(url: url); request.httpShouldHandleCookies = false
-                let (bytes, response) = try await NativeHTTP.session.bytes(for: request)
-                guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-                      http.expectedContentLength <= Int64(maxBytes) else { throw ConnectionError.invalidResponse }
-                var buffer = Data()
-                if http.expectedContentLength > 0 { buffer.reserveCapacity(Int(http.expectedContentLength)) }
-                for try await byte in bytes {
-                    try Task.checkCancellation()
-                    buffer.append(byte)
-                    guard buffer.count <= maxBytes else { throw ConnectionError.invalidResponse }
-                }
-                data = buffer
+                data = try await CoverTransfer.fetch(url)
             }
-            guard data.count <= maxBytes else { throw ConnectionError.invalidResponse }
+            guard data.count <= CoverTransfer.limit else { throw ConnectionError.invalidResponse }
             try Task.checkCancellation()
             let thumbnail = try await CoverDecoder.shared.thumbnail(data, maxPixels: maxPixels)
             try Task.checkCancellation()
@@ -167,11 +221,12 @@ struct NativeCover: View {
 }
 
 struct NativeMarkdown: View {
+    @Environment(\.kitabimLanguage) private var lang
     let text: String
     var fontSize: CGFloat = 20
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            ForEach(Array(text.components(separatedBy: "\n").enumerated()), id: \.offset) { _, line in
+            ForEach(Array(lang.display(text, markdown: true).components(separatedBy: "\n").enumerated()), id: \.offset) { _, line in
                 if line.hasPrefix("|") {
                     ScrollView(.horizontal) {
                         HStack(alignment: .top) {

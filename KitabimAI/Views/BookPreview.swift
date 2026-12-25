@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct BookSaveButton: View {
+    @Environment(\.kitabimLanguage) private var lang
     let bookID: String
     let title: String
     @Binding var saved: Bool
@@ -24,67 +25,60 @@ struct BookSaveButton: View {
                 if saving { ProgressView() }
                 else { Image(systemName: saved ? "bookmark.fill" : "bookmark") }
             }.frame(width: 44, height: 44)
-        }.accessibilityLabel(saved ? "قوشۇلدى" : "خەتكۈشكە قوشۇش")
+        }.accessibilityLabel(lang.label(saved ? "قوشۇلدى" : "خەتكۈشكە قوشۇش"))
             .disabled(saved || saving)
             .sheet(isPresented: $signIn) { NativeSignInView() }
             .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
-                Button("تاقاش") { failure = nil }
+                Button(lang.label("تاقاش")) { failure = nil }
             }
     }
 }
 
 struct BookPreview: View {
+    @Environment(\.kitabimLanguage) private var lang
     let bookID: String
     let title: String
     let author: String
+    var english = EnglishBookMetadata()
     let cover: String?
     @Binding var saved: Bool
     @Environment(\.dismiss) private var dismiss
     @State private var reading = false
-    @State private var summary: String?
+    @State private var summary: BookSummary?
     @State private var failure: String?
     @State private var retry = 0
 
     var body: some View {
         VStack(spacing: 12) {
             HStack {
-                Label("قىسقىچە مەزمۇن", systemImage: "sparkles").font(KitabimStyle.font(18).bold())
+                Label(lang.label("قىسقىچە مەزمۇن"), systemImage: "sparkles").font(KitabimStyle.font(18).bold())
                 Spacer()
                 Button { dismiss() } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }
-                    .accessibilityLabel("تاقاش")
+                    .accessibilityLabel(lang.label("تاقاش"))
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    HStack(spacing: 16) {
-                        NativeCover(bookID: bookID, value: cover).frame(width: 96, height: 136)
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(title).font(KitabimStyle.font(21).bold())
-                            Text(author).foregroundStyle(.secondary)
-                        }
-                    }
-                    Divider()
-                    if let summary {
-                        if summary.isEmpty { Text("بۇ كىتابنىڭ قىسقىچە مەزمۇنى يوق.").foregroundStyle(.secondary) }
-                        else { NativeMarkdown(text: summary, fontSize: 17) }
-                    } else if let failure {
-                        Text(failure).foregroundStyle(.secondary)
-                        Button("قايتا سىناش") { retry += 1 }
-                    } else { ProgressView().frame(maxWidth: .infinity) }
+                    BookSummaryView(bookID: bookID, title: title, author: author, english: english,
+                                    cover: cover, summary: summary)
+                    if let failure {
+                        Text(lang.label(failure)).foregroundStyle(.secondary)
+                        Button(lang.label("قايتا سىناش")) { retry += 1 }
+                    } else if summary == nil { ProgressView().frame(maxWidth: .infinity) }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
             Divider()
             HStack {
                 Button { reading = true } label: {
-                    Label("ئوقۇش", systemImage: "book").frame(maxWidth: .infinity, minHeight: 48)
+                    Label(lang.label("ئوقۇش"), systemImage: "book").frame(maxWidth: .infinity, minHeight: 48)
                         .foregroundStyle(.white).background(KitabimStyle.blue, in: RoundedRectangle(cornerRadius: 15))
                 }
                 BookSaveButton(bookID: bookID, title: title, saved: $saved)
                 ShareLink(item: NativeLinks.share(bookID: bookID)) {
                     Image(systemName: "square.and.arrow.up").frame(width: 44, height: 44)
-                }.accessibilityLabel("ھەمبەھىرلەش")
+                }.accessibilityLabel(lang.label("ھەمبەھىرلەش"))
             }
         }.padding(18).font(KitabimStyle.font(17)).tint(KitabimStyle.blue)
-            .environment(\.layoutDirection, .rightToLeft)
+            .environment(\.layoutDirection, lang.direction)
             .presentationDetents([.fraction(0.8), .large]).presentationDragIndicator(.visible)
             .fullScreenCover(isPresented: $reading) { NativeReaderView(bookID: bookID) }
             .task(id: retry) {
@@ -93,8 +87,8 @@ struct BookPreview: View {
                 do {
                     guard NativeServices.validID(bookID) else { throw ConnectionError.invalidResponse }
                     let result = try await NativeServices.value("books/\(bookID)/summary")
-                    summary = result.text.isEmpty ? result["summary"].text : result.text
-                } catch ConnectionError.http(404, _) { summary = "" }
+                    summary = BookSummary(result)
+                } catch ConnectionError.http(404, _) { summary = BookSummary(.null) }
                 catch { if !Task.isCancelled { failure = error.localizedDescription } }
             }
     }

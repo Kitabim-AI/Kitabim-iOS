@@ -9,6 +9,7 @@ private struct AnswerRow: Identifiable {
 }
 
 struct NativeChatView: View {
+    @Environment(\.kitabimLanguage) private var lang
     var bookID: String? = nil
     var currentPage: Int? = nil
     var initialQuestion = ""
@@ -40,20 +41,20 @@ struct NativeChatView: View {
         HStack(spacing: 8) {
             NativeMenuIcon(name: "bot", size: 21).foregroundStyle(.white)
                 .frame(width: 36, height: 36).background(chatBlue, in: RoundedRectangle(cornerRadius: 12))
-            Text("زېرەكچاق بىلەن سۆھبەت").font(KitabimStyle.font(17)).minimumScaleFactor(0.8)
+            Text(lang.label("زېرەكچاق بىلەن سۆھبەت")).font(KitabimStyle.font(17)).minimumScaleFactor(0.8)
             Spacer(minLength: 0)
             if !rows.isEmpty || streaming {
                 Button {
                     stop(); rows = []; question = ""; error = nil; conversation = nil
                     context = []; initialActionHandled = true; historyOpen = false; audio.stop()
                 } label: { Image(systemName: "square.and.pencil").frame(width: 36, height: 44) }
-                .accessibilityLabel("يېڭى سۆھبەت")
+                .accessibilityLabel(lang.label("يېڭى سۆھبەت"))
             }
             Button { historyOpen = true } label: {
                 Image(systemName: "clock.arrow.circlepath").frame(width: 36, height: 36)
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(chatBlue.opacity(0.2)))
-            }.disabled(streaming || session.user == nil).accessibilityLabel("سۆھبەتلەر")
+            }.disabled(streaming || session.user == nil).accessibilityLabel(lang.label("سۆھبەتلەر"))
         }.padding(.horizontal, 14).frame(minHeight: 60).foregroundStyle(.primary).tint(chatBlue)
     }
 
@@ -65,14 +66,14 @@ struct NativeChatView: View {
             if user {
                 Image(systemName: "person").font(.system(size: 16, weight: .semibold)).foregroundStyle(chatBlue)
                     .frame(width: 32, height: 32).background(.background, in: Circle())
-                    .shadow(color: .black.opacity(0.1), radius: 3, y: 2).accessibilityLabel("سىز")
+                    .shadow(color: .black.opacity(0.1), radius: 3, y: 2).accessibilityLabel(lang.label("سىز"))
             } else {
                 Text("📚").font(.system(size: 17)).frame(width: 32, height: 32)
-                    .background(chatBlue, in: Circle()).accessibilityLabel("زېرەكچاق")
+                    .background(chatBlue, in: Circle()).accessibilityLabel(lang.label("زېرەكچاق"))
             }
             Group {
                 if user {
-                    Text(verbatim: row.message.text)
+                    Text(verbatim: lang.display(row.message.text))
                         .font(KitabimStyle.font(20)).lineSpacing(8).textSelection(.enabled)
                         .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -114,19 +115,19 @@ struct NativeChatView: View {
             Link(destination: KitabimStyle.donate) {
                 Image(systemName: "heart.fill").foregroundStyle(.pink).frame(width: 28, height: 28)
                     .background(.pink.opacity(0.1), in: Circle())
-            }.accessibilityLabel("ئىئانە قىلىڭ")
+            }.accessibilityLabel(lang.label("ئىئانە قىلىڭ"))
             if let eval = row.evalID {
                 Button { feedback(eval, "negative") } label: { Image(systemName: "hand.thumbsdown").frame(width: 26, height: 40) }
-                    .accessibilityLabel("ياقمىدى")
+                    .accessibilityLabel(lang.label("ياقمىدى"))
                 Button { feedback(eval, "positive") } label: { Image(systemName: "hand.thumbsup").frame(width: 26, height: 40) }
-                    .accessibilityLabel("ياقتۇم")
+                    .accessibilityLabel(lang.label("ياقتۇم"))
                 ShareLink(item: NativeLinks.answerShare(eval)) { Image(systemName: "square.and.arrow.up").frame(width: 26, height: 40) }
             } else {
                 ShareLink(item: row.message.text) { Image(systemName: "square.and.arrow.up").frame(width: 26, height: 40) }
             }
             if session.user != nil && session.config["ttsEnabled"].flag && (row.evalID != nil || row.messageID != nil) {
                 Button { audio.play(messageID: row.messageID, evalID: row.evalID) } label: { Image(systemName: "speaker.wave.2").frame(width: 26, height: 40) }
-                    .accessibilityLabel("ئاڭلاش")
+                    .accessibilityLabel(lang.label("ئاڭلاش"))
             }
         }.font(.system(size: 15)).tint(Color.secondary).buttonStyle(.borderless).fixedSize()
     }
@@ -137,10 +138,15 @@ struct NativeChatView: View {
                 HStack {
                     if i == activities.count - 1 { ProgressView().controlSize(.small) }
                     else { Image(systemName: "checkmark.circle").foregroundStyle(.green) }
-                    Text(activities[i]).font(KitabimStyle.font(15))
+                    Text(lang.label(activities[i])).font(KitabimStyle.font(15))
                 }
             }
         }.foregroundStyle(.secondary).padding(.vertical, 6)
+    }
+
+    private var canSend: Bool {
+        let text = lang.input(question).trimmingCharacters(in: .whitespacesAndNewlines)
+        return NativeChatRequest.valid(text) && !usage["hasReachedLimit"].flag
     }
 
     private var composer: some View {
@@ -149,9 +155,11 @@ struct NativeChatView: View {
                 Text("\(count) / \(usage["limit"].text)").font(KitabimStyle.font(12)).foregroundStyle(.secondary)
             }
             HStack(spacing: 8) {
-                TextField("سوئال سوراڭ...", text: $question, axis: .vertical)
+                TextField(lang.label("سوئال سوراڭ..."), text: $question, axis: .vertical)
                     .multilineTextAlignment(.leading)
                     .focused($composing)
+                    .submitLabel(.send)
+                    .onSubmit { if canSend && !streaming { send() } }
                     .lineLimit(1...4).font(KitabimStyle.font(16)).padding(.leading, 6)
                 Button {
                     if streaming { stop() } else { send() }
@@ -159,9 +167,9 @@ struct NativeChatView: View {
                     Image(systemName: streaming ? "stop.fill" : "paperplane")
                         .font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
                         .frame(width: 38, height: 38).background(chatBlue, in: Circle())
-                }.accessibilityLabel(streaming ? "توختىتىش" : "ئەۋەتىش")
-                    .disabled(!streaming && (!NativeChatRequest.valid(question) || usage["hasReachedLimit"].flag))
-                    .opacity(streaming || (NativeChatRequest.valid(question) && !usage["hasReachedLimit"].flag) ? 1 : 0.35)
+                }.accessibilityLabel(lang.label(streaming ? "توختىتىش" : "ئەۋەتىش"))
+                    .disabled(!streaming && !canSend)
+                    .opacity(streaming || canSend ? 1 : 0.35)
             }.kitabimInput()
         }.padding(.horizontal, 12).padding(.vertical, 10)
     }
@@ -181,11 +189,11 @@ struct NativeChatView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 24) {
                         if rows.isEmpty {
-                            Text("كۇتۇپخانىمىزدىكى كىتابلار ھەققىدە سوئال سوراڭ.").font(KitabimStyle.font(20, relativeTo: .title3))
-                            DisclosureGroup("ئەڭ يېڭى جاۋاب بېرىلگەن سوئاللار") {
+                            Text(lang.label("كۇتۇپخانىمىزدىكى كىتابلار ھەققىدە سوئال سوراڭ.")).font(KitabimStyle.font(20, relativeTo: .title3))
+                            DisclosureGroup(lang.label("ئەڭ يېڭى جاۋاب بېرىلگەن سوئاللار")) {
                                 ForEach(featured, id: \.selfID) { item in
                                     Button { sample(item) } label: {
-                                        Text(verbatim: item["question"].text)
+                                        Text(verbatim: lang.display(item["question"].text))
                                             .multilineTextAlignment(.leading)
                                             .frame(maxWidth: .infinity, alignment: .leading)
                                             .contentShape(Rectangle())
@@ -212,7 +220,7 @@ struct NativeChatView: View {
             }
             if audio.playing {
                 HStack {
-                    Button("توختىتىش") { audio.stop() }
+                    Button(lang.label("توختىتىش")) { audio.stop() }
                     if audio.duration > 0 {
                         Slider(value: Binding(get: { audio.position }, set: { audio.seek($0) }), in: 0...max(1, audio.duration))
                         KitabimDropdown(label: "سۈرئەت", selection: $audio.rate,
@@ -221,7 +229,7 @@ struct NativeChatView: View {
                     }
                 }
             }
-            if let error = error ?? audio.error { Text(error).font(KitabimStyle.font(13, relativeTo: .footnote)).foregroundStyle(.red).textSelection(.enabled) }
+            if let error = error ?? audio.error { Text(lang.label(error)).font(KitabimStyle.font(13, relativeTo: .footnote)).foregroundStyle(.red).textSelection(.enabled) }
             Divider()
             if session.user == nil { NativeSignInView() }
             else { composer }
@@ -229,9 +237,12 @@ struct NativeChatView: View {
         .background(Color(uiColor: .systemBackground).opacity(0.78), in: RoundedRectangle(cornerRadius: 24))
         .clipShape(RoundedRectangle(cornerRadius: 24))
         .overlay(RoundedRectangle(cornerRadius: 24).stroke(.secondary.opacity(0.12)))
-        .padding(12).environment(\.layoutDirection, .rightToLeft)
-        .task {
-            do { featured = try await NativeServices.value("questions/featured", query: [.init(name: "limit", value: "20")]).list } catch { self.error = error.localizedDescription }
+        .padding(12).environment(\.layoutDirection, lang.direction)
+        .task(id: lang) {
+            do {
+                let items = try await NativeServices.featuredQuestions(language: lang)
+                if !Task.isCancelled { featured = items }
+            } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
         }
         .task(id: session.user?.id) {
             let currentID = session.user?.id
@@ -256,16 +267,16 @@ struct NativeChatView: View {
             NavigationStack {
                 List {
                     if historyLoading { ProgressView() }
-                    if let historyError { Text(historyError).foregroundStyle(.red) }
-                    if !historyLoading && historyError == nil && history.isEmpty { Text("سۆھبەت خاتىرىسى يوق") }
+                    if let historyError { Text(lang.label(historyError)).foregroundStyle(.red) }
+                    if !historyLoading && historyError == nil && history.isEmpty { Text(lang.label("سۆھبەت خاتىرىسى يوق")) }
                     ForEach(history, id: \.selfID) { item in
-                        Button(item["title"].text.isEmpty ? item["id"].text : item["title"].text) { Task { await openConversation(item) } }
-                            .swipeActions { Button(role: .destructive) { Task { await deleteConversation(item) } } label: { Label("ئۆچۈرۈش", systemImage: "trash") } }
+                        Button(item["title"].text.isEmpty ? item["id"].text : lang.display(item["title"].text)) { Task { await openConversation(item) } }
+                            .swipeActions { Button(role: .destructive) { Task { await deleteConversation(item) } } label: { Label(lang.label("ئۆچۈرۈش"), systemImage: "trash") } }
                     }
-                }.kitabimNavigationTitle("سۆھبەتلەر")
-                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("تاقاش") { historyOpen = false } } }
+                }.kitabimNavigationTitle(lang.label("سۆھبەتلەر"))
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button(lang.label("تاقاش")) { historyOpen = false } } }
                     .task { await loadHistory() }
-            }.environment(\.layoutDirection, .rightToLeft)
+            }.environment(\.layoutDirection, lang.direction)
         }
     }
     private func startInitialQuestion() {
@@ -281,8 +292,8 @@ struct NativeChatView: View {
     }
     private func send(sample: APIValue? = nil) {
         guard !streaming, session.user != nil else { return }
-        let text = sample?["question"].text ?? question.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard NativeChatRequest.valid(text) else { error = "سوئال 1–500 ھەرپ بولسۇن ۋە ئۇيغۇرچە يېزىلسۇن."; return }
+        let text = sample?["question"].text ?? lang.input(question).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard NativeChatRequest.valid(text) else { error = NativeChatRequest.invalidQuestion; return }
         var request = NativeChatRequest(question: text)
         request.bookId = bookID; request.currentPage = currentPage; request.isGlobal = bookID == nil
         request.conversationId = conversation; request.contextBookIds = context

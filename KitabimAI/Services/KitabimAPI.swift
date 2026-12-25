@@ -51,7 +51,7 @@ struct KitabimAPI {
         var request = URLRequest(url: url)
         request.timeoutInterval = 25
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("ug", forHTTPHeaderField: "Accept-Language")
+        request.setValue(KitabimLanguage.requestLanguage, forHTTPHeaderField: "Accept-Language")
         // Native authentication is handled by NativeConnection, never browser cookies.
         request.httpShouldHandleCookies = false
         return request
@@ -91,7 +91,7 @@ struct KitabimAPI {
                 let result = try decoder.decode(Books.self, from: data)
                 let rows = result.books.map {
                     KitabimResultRow(id: $0.id, title: $0.title, detail: $0.author,
-                        badge: "\($0.totalPages) بەت", bookID: $0.id, totalPages: $0.totalPages, coverURL: $0.coverUrl, readCount: $0.readCount)
+                        badge: "\($0.totalPages) بەت", bookID: $0.id, totalPages: $0.totalPages, coverURL: $0.coverUrl, readCount: $0.readCount, englishBook: $0.english)
                 }
                 return .init(rows: rows, total: result.total, page: result.page,
                              hasMore: !rows.isEmpty && result.page * result.pageSize < result.total)
@@ -101,7 +101,7 @@ struct KitabimAPI {
                 let rows = result.hits.map {
                     KitabimResultRow(id: $0.id, title: $0.bookTitle,
                         detail: $0.snippet, badge: "\($0.pageNumber) بەت",
-                        bookID: $0.bookId, pageNumber: $0.pageNumber, coverURL: $0.bookCoverUrl)
+                        bookID: $0.bookId, pageNumber: $0.pageNumber, coverURL: $0.bookCoverUrl, englishBook: .init(title: $0.bookTitleEn))
                 }
                 return .init(rows: rows, total: result.total, page: result.page,
                              hasMore: !rows.isEmpty && result.page * result.pageSize < result.total)
@@ -152,11 +152,10 @@ struct KitabimAPI {
 }
 
 private struct Books: Decodable {
-    let books: [Book]
+    let books: [NativeBook]
     let total: Int
     let page: Int
     let pageSize: Int
-    struct Book: Decodable { let id: String; let title: String; let author: String; let totalPages: Int; let coverUrl: String?; let readCount: Int? }
 }
 private struct ContentHits: Decodable {
     let hits: [Hit]
@@ -164,7 +163,7 @@ private struct ContentHits: Decodable {
     let page: Int
     let pageSize: Int
     enum CodingKeys: String, CodingKey { case hits, total, page; case pageSize = "page_size" }
-    struct Hit: Decodable { let id: String; let bookId: String; let bookTitle: String; let pageNumber: Int; let snippet: String; let bookCoverUrl: String? }
+    struct Hit: Decodable { let id: String; let bookId: String; let bookTitle: String; let bookTitleEn: String?; let pageNumber: Int; let snippet: String; let bookCoverUrl: String? }
 }
 private struct Lookup: Decodable {
     let id: Int

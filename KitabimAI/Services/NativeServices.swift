@@ -18,13 +18,19 @@ import Foundation
         guard validID(id) else { throw ConnectionError.invalidResponse }
         _ = try await value("bookmarks/\(id)", method: "POST", body: ["page_number": .number(Double(page)), "name": .string(name), "quote_text": .string(quote)])
     }
+    static func featuredQuestions(language: KitabimLanguage) async throws -> [APIValue] {
+        try await value("questions/featured", query: [
+            .init(name: "limit", value: "20"), .init(name: "language", value: language.rawValue)
+        ]).list
+    }
+
     static func featuredAnswer(_ item: APIValue) async throws -> APIValue {
         var q = [URLQueryItem(name: "question", value: item["question"].text)]
         if let id = item["id"].int { q.append(.init(name: "eval_id", value: String(id))) }
         return try await value("questions/featured/answer", query: q)
     }
     static func stream(_ body: NativeChatRequest, event: @escaping @MainActor (NativeChatEvent) -> Void) async throws {
-        guard NativeChatRequest.valid(body.question) else { throw ConnectionError.configuration("سوئال 1–500 ھەرپ بولسۇن ۋە ئۇيغۇرچە يېزىلسۇن.") }
+        guard NativeChatRequest.valid(body.question) else { throw ConnectionError.configuration(NativeChatRequest.invalidQuestion) }
         let (bytes, _) = try await client.stream("chat/stream", body: JSONEncoder().encode(body), accept: "text/event-stream")
         var parser = NativeSSEParser(), completed = false
         for try await byte in bytes {

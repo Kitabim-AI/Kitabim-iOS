@@ -7,6 +7,7 @@ private enum WebNavigationStyle {
 }
 
 struct NativeNavigationHeader: View {
+    @Environment(\.kitabimLanguage) private var lang
     @Binding var menuOpen: Bool
     @Binding var dark: Bool
     let home: () -> Void
@@ -22,10 +23,11 @@ struct NativeNavigationHeader: View {
                         .environment(\.layoutDirection, .leftToRight)
                         .lineLimit(1).minimumScaleFactor(0.75)
                 }
-            }.buttonStyle(.plain).accessibilityLabel("باش بەت")
+            }.buttonStyle(.plain).accessibilityLabel(lang.label("باش بەت"))
             Spacer(minLength: 4)
             HStack(spacing: 8) {
                 control("search", label: "كىتاب ئىزدەش", action: search)
+                LanguagePicker().foregroundStyle(blue)
                 control(dark ? "moon" : "sun", label: "رەڭ") { dark.toggle() }
                 control(menuOpen ? "x" : "menu", label: menuOpen ? "تىزىملىكنى تاقاش" : "تىزىملىك") { menuOpen.toggle() }
             }
@@ -35,7 +37,7 @@ struct NativeNavigationHeader: View {
         .overlay(alignment: .bottom) {
             LinearGradient(colors: [.clear, Color.purple.opacity(0.3), Color.yellow.opacity(0.5), .clear], startPoint: .leading, endPoint: .trailing).frame(height: 1)
         }
-        .environment(\.layoutDirection, .rightToLeft)
+        .environment(\.layoutDirection, lang.direction)
     }
     private func control(_ icon: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -45,11 +47,12 @@ struct NativeNavigationHeader: View {
                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(blue.opacity(0.1), lineWidth: 1))
                 .shadow(color: .black.opacity(0.06), radius: 1, y: 1)
                 .frame(height: 44).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel(label)
+        }.buttonStyle(.plain).accessibilityLabel(lang.label(label))
     }
 }
 
 struct NativeNavigationPanel: View {
+    @Environment(\.kitabimLanguage) private var lang
     let selected: Int
     let navigate: (Int) -> Void
     @ObservedObject private var session = NativeSession.shared
@@ -59,13 +62,13 @@ struct NativeNavigationPanel: View {
     @ScaledMetric private var rowHeight = 48
     private var blue: Color { scheme == .dark ? WebNavigationStyle.cyan : WebNavigationStyle.blue }
     private let entries: [(Int, String, String)] = [
-        (0, "باش بەت", "house"),
-        (1, "كۇتۇپخانا", "library-big"),
-        (2, "زېرەكچاق", "bot"),
-        (6, "بىلىم گىرافى", "network"),
-        (3, "لۇغەت", "book-a"),
-        (8, "قۇرئان كەرىم", "book-open"),
-        (7, "ئالاقىلىشىڭ", "heart-handshake")
+        (0, "nav.home", "house"),
+        (1, "nav.library", "library-big"),
+        (2, "nav.globalChat", "bot"),
+        (6, "nav.graph", "network"),
+        (3, "nav.dictionary", "book-a"),
+        (8, "nav.quran", "book-open"),
+        (7, "nav.joinUs", "heart-handshake")
     ]
     var body: some View {
         GeometryReader { geometry in
@@ -75,7 +78,7 @@ struct NativeNavigationPanel: View {
                         Button { navigate(item.0) } label: {
                             HStack(spacing: 12) {
                                 NativeMenuIcon(name: item.2, size: item.0 == 2 ? 24 : 20)
-                                Text(item.1).font(KitabimStyle.font(16))
+                                Text(lang.string(item.1)).font(KitabimStyle.font(16))
                                 Spacer(minLength: 0)
                             }
                             .padding(.horizontal, 16).frame(minHeight: rowHeight)
@@ -87,19 +90,20 @@ struct NativeNavigationPanel: View {
                             .accessibilityAddTraits(selected == item.0 ? .isSelected : [])
                     }
                     Rectangle().fill(blue.opacity(0.1)).frame(height: 1)
+                    LanguagePicker(compact: true)
                     accountControl.padding(.top, 8)
                 }.padding(.horizontal, 16).padding(.vertical, 24)
             }
-            .frame(height: min(geometry.size.height, rowHeight * 7 + 164))
+            .frame(height: min(geometry.size.height, rowHeight * 7 + 218))
             .background(scheme == .dark ? Color(red: 15/255, green: 23/255, blue: 42/255).opacity(0.98) : Color.white.opacity(0.97))
             .shadow(color: .black.opacity(0.16), radius: 20, y: 15)
         }
-        .environment(\.layoutDirection, .rightToLeft)
+        .environment(\.layoutDirection, lang.direction)
         .sheet(isPresented: $signInOpen) {
             NavigationStack {
                 NativeSignInView().frame(maxHeight: .infinity, alignment: .top)
-                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("تاقاش") { signInOpen = false } } }
-            }.environment(\.layoutDirection, .rightToLeft)
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button(lang.label("تاقاش")) { signInOpen = false } } }
+            }.environment(\.layoutDirection, lang.direction)
         }
     }
     @ViewBuilder private var accountControl: some View {
@@ -117,7 +121,7 @@ struct NativeNavigationPanel: View {
                             Task { await session.logout(); navigate(0) }
                         }
                     }.frame(idealWidth: 235)
-                        .environment(\.layoutDirection, .rightToLeft)
+                        .environment(\.layoutDirection, lang.direction)
                         .presentationCompactAdaptation(.popover)
                 }
         } else {
@@ -131,7 +135,7 @@ struct NativeNavigationPanel: View {
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: icon).frame(width: 20)
-                Text(title).font(KitabimStyle.font(16))
+                Text(lang.label(title)).font(KitabimStyle.font(16))
                 Spacer()
             }.padding(.horizontal, 16).frame(minHeight: 50).contentShape(Rectangle())
                 .foregroundStyle(destructive ? Color.red : Color.primary)
@@ -141,7 +145,7 @@ struct NativeNavigationPanel: View {
         HStack(spacing: 6) {
             if icon == "log-in" { NativeMenuIcon(name: icon, size: 18) }
             else { Image(systemName: icon) }
-            Text(title).font(KitabimStyle.font(14)).lineLimit(1)
+            Text(icon == "log-in" ? lang.label(title) : title).font(KitabimStyle.font(14)).lineLimit(1)
             NativeMenuIcon(name: "chevron-down", size: 14)
         }.foregroundStyle(.white).padding(.horizontal, 12).frame(minHeight: 42)
             .background(LinearGradient(colors: [WebNavigationStyle.blue, Color(red: 2/255, green: 132/255, blue: 199/255)], startPoint: .leading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 19))

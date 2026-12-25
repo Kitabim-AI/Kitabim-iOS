@@ -6,6 +6,7 @@ struct ChatView: View {
     @ObservedObject private var session = NativeSession.shared
     @AppStorage("kitabim.native.darkMode") private var dark = false
     @State private var libraryTab: NativeLibraryView.Tab = .showcase
+    @AppStorage(KitabimLanguage.preference) private var language: KitabimLanguage = .ug
     @State private var screen = 0
     @State private var homeID = UUID()
     @State private var chatID = UUID()
@@ -45,7 +46,7 @@ struct ChatView: View {
                 if menuOpen {
                     Color.black.opacity(0.2).ignoresSafeArea(edges: .bottom)
                         .onTapGesture { menuOpen = false }
-                        .accessibilityLabel("تىزىملىكنى تاقاش")
+                        .accessibilityLabel(language.label("تىزىملىكنى تاقاش"))
                         .accessibilityAddTraits(.isButton)
                     NativeNavigationPanel(selected: screen, navigate: openScreen)
                         .padding(.top, 12)
@@ -53,7 +54,7 @@ struct ChatView: View {
             }
         }.font(KitabimStyle.font(17))
             .background { KitabimBackground() }
-            .tint(KitabimStyle.blue).environment(\.layoutDirection, .rightToLeft)
+            .tint(KitabimStyle.blue)
             .preferredColorScheme(dark ? .dark : .light)
             .toolbar(.hidden, for: .navigationBar)
             .task {
@@ -61,10 +62,17 @@ struct ChatView: View {
                 guard ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] != "1" else { return }
                 await session.start()
                 do {
-                    featured = try await NativeServices.value("questions/featured", query: [.init(name: "limit", value: "20")]).list
                     let value = try await NativeServices.value("books/random-proverb")
                     proverb = value["text"].text.isEmpty ? value["proverb"].text : value["text"].text
                 } catch { session.error = error.localizedDescription }
+            }
+            .task(id: language) {
+                guard ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] != "1" else { return }
+                featured = []
+                do {
+                    let items = try await NativeServices.featuredQuestions(language: language)
+                    if !Task.isCancelled { featured = items }
+                } catch { if !Task.isCancelled { session.error = error.localizedDescription } }
             }
             .onOpenURL { url in
                 if NativeSession.open(url) { return }
@@ -72,6 +80,7 @@ struct ChatView: View {
             }
             .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in if let url = activity.webpageURL { handleLink(url) } }
             .fullScreenCover(item: $reader) { NativeReaderView(bookID: $0.bookID, initialPage: $0.page) }
+            .environment(\.layoutDirection, language.direction).environment(\.kitabimLanguage, language)
     }
     private func goHome() {
         menuOpen = false; mode = .question; query = ""

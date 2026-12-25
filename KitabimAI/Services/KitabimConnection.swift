@@ -191,7 +191,7 @@ nonisolated struct NativeTokens: Codable, Sendable {
         guard let url = components.url else { throw ConnectionError.invalidResponse }
         var req = URLRequest(url: url); req.httpMethod = method; req.httpBody = body
         req.timeoutInterval = 30; req.httpShouldHandleCookies = false
-        req.setValue("ug", forHTTPHeaderField: "Accept-Language")
+        req.setValue(KitabimLanguage.requestLanguage, forHTTPHeaderField: "Accept-Language")
         req.setValue(UUID().uuidString, forHTTPHeaderField: "X-Request-ID")
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         if body != nil { req.setValue("application/json", forHTTPHeaderField: "Content-Type") }

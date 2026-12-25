@@ -1,15 +1,8 @@
 import SwiftUI
 import SafariServices
 
-private enum JoinUsCopy {
-    static let content: APIValue = {
-        guard let url = Bundle.main.url(forResource: "KitabimJoinUsUG", withExtension: "json"),
-              let data = try? Data(contentsOf: url), let value = try? JSONDecoder().decode(APIValue.self, from: data) else { return .null }
-        return value
-    }()
-    static func text(_ path: String) -> String {
-        path.split(separator: ".").reduce(content) { $0[String($1)] }.text
-    }
+private extension KitabimLanguage {
+    func join(_ path: String) -> String { string("joinUs." + path) }
 }
 
 private struct CommunityURL: Identifiable { let url: URL; var id: URL { url } }
@@ -20,6 +13,7 @@ private struct CommunityBrowser: UIViewControllerRepresentable {
 }
 
 struct NativeJoinUsView: View {
+    @Environment(\.kitabimLanguage) private var lang
     @State private var interest = "other"
     @State private var showContact = false
     @State private var website: CommunityURL?
@@ -29,12 +23,12 @@ struct NativeJoinUsView: View {
         ScrollView {
             LazyVStack(spacing: 50) {
                 VStack(spacing: 14) {
-                    Label(JoinUsCopy.text("hero.badge"), systemImage: "heart")
+                    Label(lang.join("hero.badge"), systemImage: "heart")
                         .font(KitabimStyle.font(13).bold()).foregroundStyle(.white)
                         .padding(.horizontal, 18).padding(.vertical, 9)
                         .background(blue.gradient, in: Capsule()).shadow(color: blue.opacity(0.22), radius: 9, y: 5)
-                    Text(JoinUsCopy.text("hero.title")).font(KitabimStyle.font(30).bold())
-                    Text(JoinUsCopy.text("hero.subtitle")).foregroundStyle(.secondary)
+                    Text(lang.join("hero.title")).font(KitabimStyle.font(30).bold())
+                    Text(lang.join("hero.subtitle")).foregroundStyle(.secondary)
                 }.multilineTextAlignment(.center).padding(.top, 36)
                 info("whoWeAre", "book", .yellow, .orange)
                 VStack(spacing: 24) {
@@ -56,15 +50,15 @@ struct NativeJoinUsView: View {
                 }
                 contact
             }.font(KitabimStyle.font(17)).lineSpacing(6).padding(.horizontal, 16).padding(.bottom, 48)
-        }.environment(\.layoutDirection, .rightToLeft)
+        }.environment(\.layoutDirection, lang.direction)
             .sheet(isPresented: $showContact) { NativeContactForm(initialInterest: interest) }
             .sheet(item: $website) { CommunityBrowser(url: $0.url).ignoresSafeArea() }
     }
 
     private func heading(_ key: String) -> some View {
         VStack(spacing: 8) {
-            Text(JoinUsCopy.text(key + ".title")).font(KitabimStyle.font(24).bold()).accessibilityAddTraits(.isHeader)
-            Text(JoinUsCopy.text(key + ".subtitle")).foregroundStyle(.secondary)
+            Text(lang.join(key + ".title")).font(KitabimStyle.font(24).bold()).accessibilityAddTraits(.isHeader)
+            Text(lang.join(key + ".subtitle")).foregroundStyle(.secondary)
         }.multilineTextAlignment(.center)
     }
 
@@ -77,10 +71,10 @@ struct NativeJoinUsView: View {
                 }.frame(width: 56, height: 56).foregroundStyle(.white)
                     .background(LinearGradient(colors: [start, end], startPoint: .topLeading, endPoint: .bottomTrailing),
                                 in: RoundedRectangle(cornerRadius: 17)).shadow(color: end.opacity(0.24), radius: 7, y: 4)
-                Text(JoinUsCopy.text(key + ".title")).font(KitabimStyle.font(22).bold()).accessibilityAddTraits(.isHeader)
+                Text(lang.join(key + ".title")).font(KitabimStyle.font(22).bold()).accessibilityAddTraits(.isHeader)
             }
-            Text(JoinUsCopy.text(key + ".paragraph1"))
-            Text(JoinUsCopy.text(key + ".paragraph2"))
+            Text(lang.join(key + ".paragraph1"))
+            Text(lang.join(key + ".paragraph2"))
         }.frame(maxWidth: .infinity, alignment: .leading).padding(24)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 32))
             .overlay(RoundedRectangle(cornerRadius: 32).stroke(start.opacity(0.2)))
@@ -91,14 +85,14 @@ struct NativeJoinUsView: View {
         return VStack(spacing: 16) {
             Image(systemName: icon).font(.system(size: 26)).foregroundStyle(color)
                 .frame(width: 60, height: 60).background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
-            Text(JoinUsCopy.text(prefix + "title")).font(KitabimStyle.font(21).bold())
+            Text(lang.join(prefix + "title")).font(KitabimStyle.font(21).bold())
             VStack(alignment: .leading, spacing: 10) {
-                Text(JoinUsCopy.text(prefix + "description"))
-                Text(JoinUsCopy.text(prefix + "benefit1")).bold()
+                Text(lang.join(prefix + "description"))
+                Text(lang.join(prefix + "benefit1")).bold()
                 ForEach(2...3, id: \.self) { n in
                     HStack(alignment: .firstTextBaseline) {
                         Text("•").foregroundStyle(color)
-                        Text(JoinUsCopy.text(prefix + "benefit\(n)")).font(KitabimStyle.font(15))
+                        Text(lang.join(prefix + "benefit\(n)")).font(KitabimStyle.font(15))
                     }
                 }
             }.frame(maxWidth: .infinity, alignment: .leading)
@@ -106,7 +100,7 @@ struct NativeJoinUsView: View {
                 if key == "donate" { website = .init(url: KitabimStyle.donate) }
                 else { interest = key; showContact = true }
             } label: {
-                Text(JoinUsCopy.text(prefix + "button")).bold().frame(maxWidth: .infinity, minHeight: 50)
+                Text(lang.join(prefix + "button")).bold().frame(maxWidth: .infinity, minHeight: 50)
                     .foregroundStyle(.white).background(color, in: RoundedRectangle(cornerRadius: 16))
             }
         }.padding(24).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24))
@@ -127,19 +121,20 @@ struct NativeJoinUsView: View {
 
     private var contact: some View {
         VStack(spacing: 15) {
-            Text(JoinUsCopy.text("contact.title")).font(KitabimStyle.font(24).bold())
-            Text(JoinUsCopy.text("contact.description")).foregroundStyle(.secondary)
-            Text(JoinUsCopy.text("contact.emailLabel")).font(KitabimStyle.font(14))
+            Text(lang.join("contact.title")).font(KitabimStyle.font(24).bold())
+            Text(lang.join("contact.description")).foregroundStyle(.secondary)
+            Text(lang.join("contact.emailLabel")).font(KitabimStyle.font(14))
             Text("contact@kitabim.ai").textSelection(.enabled).environment(\.layoutDirection, .leftToRight)
             Button { interest = "other"; showContact = true } label: {
-                Label(JoinUsCopy.text("contact.button"), systemImage: "envelope").frame(maxWidth: .infinity, minHeight: 46)
+                Label(lang.join("contact.button"), systemImage: "envelope").frame(maxWidth: .infinity, minHeight: 46)
             }.buttonStyle(.borderedProminent).tint(blue)
-            Button(JoinUsCopy.text("contact.github")) { website = .init(url: URL(string: "https://github.com/omarjan/kitabim-ai")!) }
+            Button(lang.join("contact.github")) { website = .init(url: URL(string: "https://github.com/omarjan/kitabim-ai")!) }
         }.multilineTextAlignment(.center).padding(24).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 28))
     }
 }
 
 private struct NativeContactForm: View {
+    @Environment(\.kitabimLanguage) private var lang
     let initialInterest: String
     @State private var name = ""
     @State private var email = ""
@@ -157,30 +152,30 @@ private struct NativeContactForm: View {
             Form {
                 if succeeded {
                     Section {
-                        Label(JoinUsCopy.text("contactModal.successTitle"), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                        Text(JoinUsCopy.text("contactModal.successMessage"))
+                        Label(lang.join("contactModal.successTitle"), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                        Text(lang.join("contactModal.successMessage"))
                     }
                 } else {
                     Section {
-                        Text(JoinUsCopy.text("contactModal.interest")).foregroundStyle(.secondary)
-                        KitabimDropdown(label: JoinUsCopy.text("contactModal.interest"), selection: $interest, options: [
-                            ("editor", JoinUsCopy.text("contactModal.interestEditor")),
-                            ("developer", JoinUsCopy.text("contactModal.interestDeveloper")),
-                            ("other", JoinUsCopy.text("contactModal.interestOther"))
+                        Text(lang.join("contactModal.interest")).foregroundStyle(.secondary)
+                        KitabimDropdown(label: lang.join("contactModal.interest"), selection: $interest, options: [
+                            ("editor", lang.join("contactModal.interestEditor")),
+                            ("developer", lang.join("contactModal.interestDeveloper")),
+                            ("other", lang.join("contactModal.interestOther"))
                         ])
-                        TextField(JoinUsCopy.text("contactModal.name"), text: $name).textContentType(.name)
-                        TextField(JoinUsCopy.text("contactModal.email"), text: $email).keyboardType(.emailAddress).textContentType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled().environment(\.layoutDirection, .leftToRight)
-                        TextField(JoinUsCopy.text("contactModal.messagePlaceholder"), text: $message, axis: .vertical).lineLimit(6...12)
+                        TextField(lang.join("contactModal.name"), text: $name).textContentType(.name)
+                        TextField(lang.join("contactModal.email"), text: $email).keyboardType(.emailAddress).textContentType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled().environment(\.layoutDirection, .leftToRight)
+                        TextField(lang.join("contactModal.messagePlaceholder"), text: $message, axis: .vertical).lineLimit(6...12)
                         Text("\(message.count) / 5000").font(KitabimStyle.font(12, relativeTo: .caption)).foregroundStyle(.secondary)
                     }.disabled(submitting)
-                    if let error { Text(error).foregroundStyle(.red) }
+                    if let error { Text(lang.label(error)).foregroundStyle(.red) }
                     Button { Task { await send() } } label: {
-                        if submitting { ProgressView() } else { Text(JoinUsCopy.text("contactModal.submit")) }
+                        if submitting { ProgressView() } else { Text(lang.join("contactModal.submit")) }
                     }.disabled(submitting || !request.isValid)
                 }
-            }.kitabimNavigationTitle(JoinUsCopy.text("contactModal.title"))
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("تاقاش") { dismiss() }.disabled(submitting) } }
-        }.environment(\.layoutDirection, .rightToLeft)
+            }.kitabimNavigationTitle(lang.join("contactModal.title"))
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button(lang.label("تاقاش")) { dismiss() }.disabled(submitting) } }
+        }.environment(\.layoutDirection, lang.direction)
             .interactiveDismissDisabled(submitting)
             .onAppear { interest = initialInterest }
     }

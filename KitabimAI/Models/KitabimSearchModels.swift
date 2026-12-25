@@ -83,6 +83,7 @@ struct KitabimResultRow: Identifiable, Sendable {
     var coverURL: String? = nil
     var readCount: Int? = nil
     var titleIsEnglish = false
+    var englishBook = EnglishBookMetadata()
 }
 
 struct KitabimResultPage: Sendable {
@@ -109,6 +110,31 @@ enum KitabimAPIError: LocalizedError {
         case .server(let status): return "مۇلازىمېتىر خاتالىقى (\(status)). قايتا سىناڭ."
         case .invalidResponse: return "مۇلازىمېتىرنىڭ جاۋابىنى ئوقۇغىلى بولمىدى."
         case .invalidQuery: return "ئىزدەش تېكىستى 500 ھەرپتىن ئېشىپ كەتمىسۇن."
+        }
+    }
+}
+
+extension KitabimMode {
+    static let homeTabs: [Self] = [.question, .book, .content, .history, .proverb, .dictionary, .quran]
+    static let dictionarySources: [Self] = [.dictionary, .name, .synonym, .spelling, .english]
+    var homeTab: Self { Self.dictionarySources.contains(self) ? .dictionary : self }
+    static func savedSource(_ value: Int) -> Self {
+        guard let item = Self(rawValue: value), dictionarySources.contains(item) else { return .dictionary }
+        return item
+    }
+    var translationKey: String {
+        switch self {
+        case .question: "ask"
+        case .book: "books"
+        case .content: "content"
+        case .history: "history"
+        case .dictionary: "dictionary"
+        case .quran: "quran"
+        case .proverb: "proverbs"
+        case .name: "names"
+        case .synonym: "synonyms"
+        case .spelling: "spellCheck"
+        case .english: "enUg"
         }
     }
 }

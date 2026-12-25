@@ -1,0 +1,666 @@
+var KitabimScripts = (() => {
+  var __defProp = Object.defineProperty;
+  var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+  var __getOwnPropNames = Object.getOwnPropertyNames;
+  var __hasOwnProp = Object.prototype.hasOwnProperty;
+  var __export = (target, all) => {
+    for (var name in all)
+      __defProp(target, name, { get: all[name], enumerable: true });
+  };
+  var __copyProps = (to, from, except, desc) => {
+    if (from && typeof from === "object" || typeof from === "function") {
+      for (let key of __getOwnPropNames(from))
+        if (!__hasOwnProp.call(to, key) && key !== except)
+          __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+    }
+    return to;
+  };
+  var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
+
+  // utils/uyghurScript.ts
+  var uyghurScript_exports = {};
+  __export(uyghurScript_exports, {
+    convertUyghurForDisplay: () => convertUyghurForDisplay,
+    convertUyghurMarkdownForDisplay: () => convertUyghurMarkdownForDisplay,
+    formatShortPageBadge: () => formatShortPageBadge,
+    getScriptListSeparator: () => getScriptListSeparator,
+    inputToUey: () => inputToUey,
+    isConvertedHtmlLang: () => isConvertedHtmlLang,
+    isConvertedUyghurScript: () => isConvertedUyghurScript
+  });
+
+  // utils/uyghurTranslit.ts
+  var UYGHUR_VOWELS = /* @__PURE__ */ new Set(["\u0627", "\u06D5", "\u06D0", "\u0649", "\u0648", "\u06C7", "\u06C6", "\u06C8"]);
+  var ARABIC_SCRIPT_RE = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+  var ARABIC_DIACRITIC_RE = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]/;
+  var ARABIC_ONLY_LETTERS_RE = /[ثذصضطظع]/;
+  var CHAR_MAP = {
+    "\u0627": "a",
+    "\u06D5": "e",
+    "\u0628": "b",
+    "\u067E": "p",
+    "\u062A": "t",
+    "\u062C": "j",
+    "\u0686": "ch",
+    "\u062E": "x",
+    "\u062F": "d",
+    "\u0631": "r",
+    "\u0632": "z",
+    "\u0698": "zh",
+    "\u0633": "s",
+    "\u0634": "sh",
+    "\u063A": "gh",
+    "\u0641": "f",
+    "\u0642": "q",
+    "\u0643": "k",
+    "\u06AF": "g",
+    "\u06AD": "ng",
+    "\u0644": "l",
+    "\u0645": "m",
+    "\u0646": "n",
+    "\u06BE": "h",
+    "\u0648": "o",
+    "\u06C7": "u",
+    "\u06C6": "\xF6",
+    "\u06C8": "\xFC",
+    "\u06CB": "w",
+    "\u06D0": "\xEB",
+    "\u0649": "i",
+    "\u064A": "y",
+    // Punctuation
+    "\u060C": ",",
+    "\u061B": ";",
+    "\u061F": "?",
+    "\xAB": "\u201C",
+    "\xBB": "\u201D",
+    "\u2039": "\u2018",
+    "\u203A": "\u2019",
+    // Eastern Arabic-Indic digits
+    "\u0660": "0",
+    "\u0661": "1",
+    "\u0662": "2",
+    "\u0663": "3",
+    "\u0664": "4",
+    "\u0665": "5",
+    "\u0666": "6",
+    "\u0667": "7",
+    "\u0668": "8",
+    "\u0669": "9",
+    // Extended Arabic-Indic digits (Persian/Urdu OCR artifacts)
+    "\u06F0": "0",
+    "\u06F1": "1",
+    "\u06F2": "2",
+    "\u06F3": "3",
+    "\u06F4": "4",
+    "\u06F5": "5",
+    "\u06F6": "6",
+    "\u06F7": "7",
+    "\u06F8": "8",
+    "\u06F9": "9"
+  };
+  var REVERSE_SINGLE_MAP = {
+    a: "\u0627",
+    e: "\u06D5",
+    b: "\u0628",
+    p: "\u067E",
+    t: "\u062A",
+    j: "\u062C",
+    x: "\u062E",
+    d: "\u062F",
+    r: "\u0631",
+    z: "\u0632",
+    s: "\u0633",
+    f: "\u0641",
+    q: "\u0642",
+    k: "\u0643",
+    g: "\u06AF",
+    l: "\u0644",
+    m: "\u0645",
+    n: "\u0646",
+    h: "\u06BE",
+    o: "\u0648",
+    u: "\u06C7",
+    \u00F6: "\u06C6",
+    \u00FC: "\u06C8",
+    w: "\u06CB",
+    \u00EB: "\u06D0",
+    i: "\u0649",
+    y: "\u064A",
+    // Common Latin fallbacks / aliases
+    v: "\u06CB",
+    c: "\u0686"
+  };
+  var REVERSE_DIGRAPH_MAP = {
+    ch: "\u0686",
+    sh: "\u0634",
+    gh: "\u063A",
+    ng: "\u06AD",
+    zh: "\u0698"
+  };
+  var LATIN_VOWELS = /* @__PURE__ */ new Set(["a", "e", "\xEB", "i", "o", "\xF6", "u", "\xFC"]);
+  var UYGHUR_LETTER_OR_HAMZA_RE = /[ئاەبپتجچخددرزژسشغفقكگڭلمنھوۇۆۈۋېىي]/;
+  function normalizeUyghurForTranslit(text) {
+    if (!text) return "";
+    let normalized = text.replace(/\x00/g, "").replace(/[\uFB50-\uFDFF\uFE70-\uFEFF]/g, (ch) => {
+      const nf = ch.normalize("NFKC");
+      return nf || ch;
+    });
+    return normalized.replace(/\u064a\u0654/g, "\u0626").replace(/ئ/g, "\u0626").replace(/ة/g, "\u06D5").replace(/ہ/g, "\u06D5").replace(/ے/g, "\u06D0").replace(/[\u200c\u200d\u200b\u0640]/g, "");
+  }
+  function isUyghurChar(ch) {
+    return ch === "\u0626" || UYGHUR_VOWELS.has(ch) || ch in CHAR_MAP && ARABIC_SCRIPT_RE.test(ch);
+  }
+  function isArabicWord(word) {
+    if (!ARABIC_SCRIPT_RE.test(word)) return false;
+    return ARABIC_DIACRITIC_RE.test(word) || ARABIC_ONLY_LETTERS_RE.test(word);
+  }
+  function transliterateSegment(segment, preserveArabic) {
+    if (!segment) return "";
+    if (preserveArabic && (ARABIC_DIACRITIC_RE.test(segment) || ARABIC_ONLY_LETTERS_RE.test(segment))) {
+      const tokens = segment.split(/(\s+|[()«»""''„“”‘’.,:;!?،؛؟\[\]{}]+)/);
+      return tokens.map((tok) => {
+        if (!tok) return tok;
+        if (isArabicWord(tok)) return tok;
+        return transliteratePlainChars(tok);
+      }).join("");
+    }
+    return transliteratePlainChars(segment);
+  }
+  function transliteratePlainChars(input) {
+    const chars = Array.from(input);
+    const out = [];
+    for (let i = 0; i < chars.length; i++) {
+      const ch = chars[i];
+      const prev = i > 0 ? chars[i - 1] : "";
+      const next = i + 1 < chars.length ? chars[i + 1] : "";
+      if (ch === "\u0626") {
+        const prevIsUyghurLetter = prev !== "" && isUyghurChar(prev) && prev !== "\u0626";
+        const nextIsVowel = next !== "" && UYGHUR_VOWELS.has(next);
+        if (!prevIsUyghurLetter) {
+          continue;
+        }
+        if (nextIsVowel) {
+          out.push("'");
+          continue;
+        }
+        continue;
+      }
+      const mapped = CHAR_MAP[ch];
+      if (mapped !== void 0) {
+        if (ch === "\u0646" && (next === "\u06AF" || next === "\u063A")) {
+          out.push("n'");
+          continue;
+        }
+        if (ch === "\u0633" && next === "\u06BE") {
+          out.push("s'");
+          continue;
+        }
+        if (ch === "\u0632" && next === "\u06BE") {
+          out.push("z'");
+          continue;
+        }
+        out.push(mapped);
+      } else {
+        out.push(ch);
+      }
+    }
+    return out.join("");
+  }
+  var PROTECTED_TOKEN_RE = /(\{\{[^}]+\}\}|\[CRLF\]|\(ref:[^)]*\)|https?:\/\/[^\s)>"']+|`[^`]*`|<\/?[a-zA-Z][^>]*>)/g;
+  var LINK_RE = /\[([^\]]*)\]\(([^)]+)\)/g;
+  function capitalizeSentences(text) {
+    if (!text) return "";
+    return text.replace(
+      new RegExp(`(^|[.!?]\\s+|[.!?][\\u201D"\u2019\xBB\\])]\\s+|^\\s*[-*\u2022]\\s+|\\n+\\s*)([\\u201C"'\xAB\\u2018(\\[]*)(\\p{Ll})`, "gu"),
+      (_m, prefix, openQuote, letter) => `${prefix}${openQuote}${letter.toUpperCase()}`
+    );
+  }
+  var LOWERCASE_WORDS = /* @__PURE__ */ new Set(["we", "bilen", "\xFCch\xFCn", "hemde", "ya", "yaki"]);
+  function toTitleCaseUly(text) {
+    if (!text) return "";
+    let isFirstWord = true;
+    return text.replace(/([A-Za-zËÖÜëöü']+)/g, (word) => {
+      const lower = word.toLowerCase();
+      if (word.length >= 2 && word === word.toUpperCase() && /[A-Z]/.test(word)) {
+        isFirstWord = false;
+        return word;
+      }
+      if (!isFirstWord && LOWERCASE_WORDS.has(lower)) {
+        return lower;
+      }
+      isFirstWord = false;
+      return word.charAt(0).toUpperCase() + word.slice(1);
+    });
+  }
+  function applyCasing(text, options) {
+    if (!text) return "";
+    if (options?.titleCase) return toTitleCaseUly(text);
+    if (options?.sentenceCase) return capitalizeSentences(text);
+    return text;
+  }
+  function ueyToUly(text, options) {
+    if (!text) return "";
+    const preserveArabic = options?.preserveArabic !== false;
+    if (!ARABIC_SCRIPT_RE.test(text)) {
+      return text;
+    }
+    const normalized = normalizeUyghurForTranslit(text);
+    const parts = normalized.split(PROTECTED_TOKEN_RE);
+    const converted = parts.map((part, idx) => {
+      if (idx % 2 === 1) return part;
+      if (part.includes("](")) {
+        return part.replace(LINK_RE, (_full, label, url) => {
+          return `[${transliterateSegment(label, preserveArabic)}](${url})`;
+        });
+      }
+      return transliterateSegment(part, preserveArabic);
+    }).join("");
+    return applyCasing(converted, options);
+  }
+  function ueyToUlyMarkdown(content, options) {
+    if (!content) return "";
+    if (!ARABIC_SCRIPT_RE.test(content)) return content;
+    const opts = {
+      preserveArabic: true,
+      sentenceCase: true,
+      ...options
+    };
+    const codeBlockParts = content.split(/(```[\s\S]*?```)/g);
+    return codeBlockParts.map((block, idx) => {
+      if (idx % 2 === 1) return block;
+      return block.split("\n").map((line) => {
+        const trimmed = line.trim();
+        if (!trimmed || !ARABIC_SCRIPT_RE.test(line)) return line;
+        return ueyToUly(line, opts);
+      }).join("\n");
+    }).join("");
+  }
+  function ulyToUey(text) {
+    if (!text) return "";
+    if (ARABIC_SCRIPT_RE.test(text)) return text;
+    const normalized = text.replace(/[\u2018\u2019\u02BC\u0060]/g, "'").replace(/É/g, "\xEB").replace(/é/g, "\xEB").toLowerCase();
+    const chars = Array.from(normalized);
+    const out = [];
+    let prevWasLetter = false;
+    let prevWasVowel = false;
+    let i = 0;
+    while (i < chars.length) {
+      const ch = chars[i];
+      const next = i + 1 < chars.length ? chars[i + 1] : "";
+      if (ch === "'") {
+        if (LATIN_VOWELS.has(next)) {
+          out.push("\u0626");
+          prevWasLetter = true;
+          prevWasVowel = false;
+        }
+        i += 1;
+        continue;
+      }
+      const two = i + 1 < chars.length ? ch + next : "";
+      const digraphMapped = REVERSE_DIGRAPH_MAP[two];
+      if (digraphMapped) {
+        out.push(digraphMapped);
+        prevWasLetter = true;
+        prevWasVowel = false;
+        i += 2;
+        continue;
+      }
+      if (LATIN_VOWELS.has(ch)) {
+        if (!prevWasLetter || prevWasVowel) {
+          if (out[out.length - 1] !== "\u0626") {
+            out.push("\u0626");
+          }
+        }
+        out.push(REVERSE_SINGLE_MAP[ch]);
+        prevWasLetter = true;
+        prevWasVowel = true;
+        i += 1;
+        continue;
+      }
+      const mapped = REVERSE_SINGLE_MAP[ch];
+      if (mapped) {
+        out.push(mapped);
+        prevWasLetter = true;
+        prevWasVowel = false;
+        i += 1;
+        continue;
+      }
+      out.push(ch);
+      prevWasLetter = UYGHUR_LETTER_OR_HAMZA_RE.test(ch);
+      prevWasVowel = false;
+      i += 1;
+    }
+    return out.join("");
+  }
+
+  // utils/uyghurCyrillic.ts
+  var UYGHUR_VOWELS2 = /* @__PURE__ */ new Set(["\u0627", "\u06D5", "\u06D0", "\u0649", "\u0648", "\u06C7", "\u06C6", "\u06C8"]);
+  var ARABIC_SCRIPT_RE2 = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+  var ARABIC_DIACRITIC_RE2 = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]/;
+  var ARABIC_ONLY_LETTERS_RE2 = /[ثذصضطظع]/;
+  var CYR_CHAR_MAP = {
+    "\u0627": "\u0430",
+    "\u06D5": "\u04D9",
+    "\u0628": "\u0431",
+    "\u067E": "\u043F",
+    "\u062A": "\u0442",
+    "\u062C": "\u0497",
+    "\u0686": "\u0447",
+    "\u062E": "\u0445",
+    "\u062F": "\u0434",
+    "\u0631": "\u0440",
+    "\u0632": "\u0437",
+    "\u0698": "\u0436",
+    "\u0633": "\u0441",
+    "\u0634": "\u0448",
+    "\u063A": "\u0493",
+    "\u0641": "\u0444",
+    "\u0642": "\u049B",
+    "\u0643": "\u043A",
+    "\u06AF": "\u0433",
+    "\u06AD": "\u04A3",
+    "\u0644": "\u043B",
+    "\u0645": "\u043C",
+    "\u0646": "\u043D",
+    "\u06BE": "\u04BB",
+    "\u0648": "\u043E",
+    "\u06C7": "\u0443",
+    "\u06C6": "\u04E9",
+    "\u06C8": "\u04AF",
+    "\u06CB": "\u0432",
+    "\u06D0": "\u0435",
+    "\u0649": "\u0438",
+    "\u064A": "\u0439",
+    // Punctuation (keep native Cyrillic «» and ‹›)
+    "\u060C": ",",
+    "\u061B": ";",
+    "\u061F": "?",
+    // Eastern Arabic-Indic digits
+    "\u0660": "0",
+    "\u0661": "1",
+    "\u0662": "2",
+    "\u0663": "3",
+    "\u0664": "4",
+    "\u0665": "5",
+    "\u0666": "6",
+    "\u0667": "7",
+    "\u0668": "8",
+    "\u0669": "9",
+    // Extended Arabic-Indic digits
+    "\u06F0": "0",
+    "\u06F1": "1",
+    "\u06F2": "2",
+    "\u06F3": "3",
+    "\u06F4": "4",
+    "\u06F5": "5",
+    "\u06F6": "6",
+    "\u06F7": "7",
+    "\u06F8": "8",
+    "\u06F9": "9"
+  };
+  var REVERSE_CYR_MAP = {
+    \u0430: "\u0627",
+    \u04D9: "\u06D5",
+    \u0431: "\u0628",
+    \u043F: "\u067E",
+    \u0442: "\u062A",
+    \u0497: "\u062C",
+    \u0447: "\u0686",
+    \u0445: "\u062E",
+    \u0434: "\u062F",
+    \u0440: "\u0631",
+    \u0437: "\u0632",
+    \u0436: "\u0698",
+    \u0441: "\u0633",
+    \u0448: "\u0634",
+    \u0493: "\u063A",
+    \u0444: "\u0641",
+    \u049B: "\u0642",
+    \u043A: "\u0643",
+    \u0433: "\u06AF",
+    \u04A3: "\u06AD",
+    \u043B: "\u0644",
+    \u043C: "\u0645",
+    \u043D: "\u0646",
+    \u04BB: "\u06BE",
+    \u043E: "\u0648",
+    \u0443: "\u06C7",
+    \u04E9: "\u06C6",
+    \u04AF: "\u06C8",
+    \u0432: "\u06CB",
+    \u0435: "\u06D0",
+    \u044D: "\u06D5",
+    \u0438: "\u0649",
+    \u0439: "\u064A"
+  };
+  var CYR_VOWELS = /* @__PURE__ */ new Set(["\u0430", "\u04D9", "\u0435", "\u044D", "\u0438", "\u043E", "\u04E9", "\u0443", "\u04AF"]);
+  var PROTECTED_TOKEN_RE2 = /(\{\{[^}]+\}\}|\[CRLF\]|\(ref:[^)]*\)|https?:\/\/[^\s)>"']+|`[^`]*`|<\/?[a-zA-Z][^>]*>)/g;
+  var LINK_RE2 = /\[([^\]]*)\]\(([^)]+)\)/g;
+  var CYR_LOWERCASE_WORDS = /* @__PURE__ */ new Set(["\u0432\u04D9", "\u0431\u0438\u043B\u04D9\u043D", "\u04AF\u0447\u04AF\u043D", "\u04BB\u04D9\u043C\u0434\u04D9", "\u044F", "\u044F\u043A\u0438"]);
+  function isUyghurChar2(ch) {
+    return ch === "\u0626" || UYGHUR_VOWELS2.has(ch) || ch in CYR_CHAR_MAP && ARABIC_SCRIPT_RE2.test(ch);
+  }
+  function isArabicWord2(word) {
+    if (!ARABIC_SCRIPT_RE2.test(word)) return false;
+    return ARABIC_DIACRITIC_RE2.test(word) || ARABIC_ONLY_LETTERS_RE2.test(word);
+  }
+  function transliterateCyrChars(input) {
+    const chars = Array.from(input);
+    const out = [];
+    for (let i = 0; i < chars.length; i++) {
+      const ch = chars[i];
+      const prev = i > 0 ? chars[i - 1] : "";
+      const next = i + 1 < chars.length ? chars[i + 1] : "";
+      if (ch === "\u0626") {
+        const prevIsUyghurLetter = prev !== "" && isUyghurChar2(prev) && prev !== "\u0626";
+        const nextIsVowel = next !== "" && UYGHUR_VOWELS2.has(next);
+        if (!prevIsUyghurLetter) {
+          continue;
+        }
+        if (UYGHUR_VOWELS2.has(prev) && nextIsVowel) {
+          continue;
+        }
+        if (nextIsVowel) {
+          out.push("\u044A");
+          continue;
+        }
+        continue;
+      }
+      if (ch === "\u064A") {
+        if (next === "\u0627") {
+          out.push("\u044F");
+          i += 1;
+          continue;
+        }
+        if (next === "\u06C7") {
+          out.push("\u044E");
+          i += 1;
+          continue;
+        }
+      }
+      const mapped = CYR_CHAR_MAP[ch];
+      out.push(mapped !== void 0 ? mapped : ch);
+    }
+    return out.join("");
+  }
+  function transliterateCyrSegment(segment, preserveArabic) {
+    if (!segment) return "";
+    if (preserveArabic && (ARABIC_DIACRITIC_RE2.test(segment) || ARABIC_ONLY_LETTERS_RE2.test(segment))) {
+      const tokens = segment.split(/(\s+|[()«»""''„“”‘’.,:;!?،؛؟\[\]{}]+)/);
+      return tokens.map((tok) => {
+        if (!tok) return tok;
+        if (isArabicWord2(tok)) return tok;
+        return transliterateCyrChars(tok);
+      }).join("");
+    }
+    return transliterateCyrChars(segment);
+  }
+  function toTitleCaseCyr(text) {
+    if (!text) return "";
+    let isFirstWord = true;
+    return text.replace(/([A-Za-zА-Яа-яӘәҒғҖҗҚқҢңӨөҮүҺһЁё]+)/g, (word) => {
+      const lower = word.toLowerCase();
+      if (word.length >= 2 && word === word.toUpperCase() && /[A-ZА-ЯӘҒҖҚҢӨҮҺЁ]/.test(word)) {
+        isFirstWord = false;
+        return word;
+      }
+      if (!isFirstWord && CYR_LOWERCASE_WORDS.has(lower)) {
+        return lower;
+      }
+      isFirstWord = false;
+      return word.charAt(0).toUpperCase() + word.slice(1);
+    });
+  }
+  function ueyToCyr(text, options) {
+    if (!text) return "";
+    const preserveArabic = options?.preserveArabic !== false;
+    if (!ARABIC_SCRIPT_RE2.test(text)) {
+      return text;
+    }
+    const normalized = normalizeUyghurForTranslit(text);
+    const parts = normalized.split(PROTECTED_TOKEN_RE2);
+    const converted = parts.map((part, idx) => {
+      if (idx % 2 === 1) return part;
+      if (part.includes("](")) {
+        return part.replace(LINK_RE2, (_full, label, url) => {
+          return `[${transliterateCyrSegment(label, preserveArabic)}](${url})`;
+        });
+      }
+      return transliterateCyrSegment(part, preserveArabic);
+    }).join("");
+    if (options?.titleCase) return toTitleCaseCyr(converted);
+    if (options?.sentenceCase) return capitalizeSentences(converted);
+    return converted;
+  }
+  function ueyToCyrMarkdown(content, options) {
+    if (!content) return "";
+    if (!ARABIC_SCRIPT_RE2.test(content)) return content;
+    const opts = {
+      preserveArabic: true,
+      sentenceCase: true,
+      ...options
+    };
+    const codeBlockParts = content.split(/(```[\s\S]*?```)/g);
+    return codeBlockParts.map((block, idx) => {
+      if (idx % 2 === 1) return block;
+      return block.split("\n").map((line) => {
+        if (!line.trim() || !ARABIC_SCRIPT_RE2.test(line)) return line;
+        return ueyToCyr(line, opts);
+      }).join("\n");
+    }).join("");
+  }
+  function cyrToUey(text) {
+    if (!text) return "";
+    if (ARABIC_SCRIPT_RE2.test(text)) return text;
+    const normalized = text.replace(/[\u2018\u2019\u02BC`']/g, "\u044A").toLowerCase();
+    const chars = Array.from(normalized);
+    const out = [];
+    let prevWasLetter = false;
+    let prevWasVowel = false;
+    for (let i = 0; i < chars.length; i++) {
+      const ch = chars[i];
+      const next = i + 1 < chars.length ? chars[i + 1] : "";
+      if (ch === "\u044A") {
+        if (CYR_VOWELS.has(next) || next === "\u044F" || next === "\u044E" || next === "\u0451") {
+          out.push("\u0626");
+          prevWasLetter = true;
+          prevWasVowel = false;
+        }
+        continue;
+      }
+      if (ch === "\u044C") {
+        continue;
+      }
+      if (ch === "\u044F") {
+        out.push("\u064A", "\u0627");
+        prevWasLetter = true;
+        prevWasVowel = true;
+        continue;
+      }
+      if (ch === "\u044E") {
+        out.push("\u064A", "\u06C7");
+        prevWasLetter = true;
+        prevWasVowel = true;
+        continue;
+      }
+      if (ch === "\u0451") {
+        out.push("\u064A", "\u0648");
+        prevWasLetter = true;
+        prevWasVowel = true;
+        continue;
+      }
+      if (ch === "\u0449") {
+        out.push("\u0634", "\u0686");
+        prevWasLetter = true;
+        prevWasVowel = false;
+        continue;
+      }
+      if (ch === "\u0446") {
+        out.push("\u062A", "\u0633");
+        prevWasLetter = true;
+        prevWasVowel = false;
+        continue;
+      }
+      if (CYR_VOWELS.has(ch)) {
+        if ((!prevWasLetter || prevWasVowel) && out[out.length - 1] !== "\u0626") {
+          out.push("\u0626");
+        }
+        out.push(REVERSE_CYR_MAP[ch]);
+        prevWasLetter = true;
+        prevWasVowel = true;
+        continue;
+      }
+      const mapped = REVERSE_CYR_MAP[ch];
+      if (mapped) {
+        out.push(mapped);
+        prevWasLetter = true;
+        prevWasVowel = false;
+        continue;
+      }
+      out.push(ch);
+      prevWasLetter = false;
+      prevWasVowel = false;
+    }
+    return out.join("");
+  }
+
+  // utils/uyghurScript.ts
+  function isConvertedUyghurScript(language) {
+    return language === "uly" || language === "cyr";
+  }
+  function isConvertedHtmlLang(lang) {
+    return lang === "ug-Latn" || lang === "ug-Cyrl";
+  }
+  function convertUyghurForDisplay(text, language, options) {
+    if (!text) return "";
+    if (language === "uly") return ueyToUly(text, options);
+    if (language === "cyr") return ueyToCyr(text, options);
+    return text;
+  }
+  function convertUyghurMarkdownForDisplay(content, langOrScript, options) {
+    if (!content) return "";
+    if (langOrScript === "uly" || langOrScript === "ug-Latn") {
+      return ueyToUlyMarkdown(content, options);
+    }
+    if (langOrScript === "cyr" || langOrScript === "ug-Cyrl") {
+      return ueyToCyrMarkdown(content, options);
+    }
+    return content;
+  }
+  function inputToUey(text, language) {
+    if (!text) return "";
+    if (language === "uly") return ulyToUey(text);
+    if (language === "cyr") return cyrToUey(text);
+    return text;
+  }
+  function formatShortPageBadge(page, language) {
+    if (language === "uly") return `${page}-bet`;
+    if (language === "cyr") return `${page}-\u0431\u04D9\u0442`;
+    if (language === "en") return `p. ${page}`;
+    return `${page}-\u0628\u06D5\u062A`;
+  }
+  function getScriptListSeparator(language) {
+    return language === "ug" ? "\u060C " : ", ";
+  }
+  return __toCommonJS(uyghurScript_exports);
+})();

@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ReferenceSearch: View {
+    @Environment(\.kitabimLanguage) private var lang
     let prompt: String
     @Binding var text: String
     var virtual: Binding<Bool>? = nil
@@ -11,21 +12,21 @@ struct ReferenceSearch: View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(KitabimStyle.blue).accessibilityHidden(true)
-            TextField(prompt, text: $text)
+            TextField(lang.label(prompt), text: $text)
                 .font(KitabimStyle.font(16)).focused($focused)
                 .autocorrectionDisabled().textInputAutocapitalization(.never)
-                .environment(\.layoutDirection, english ? .leftToRight : .rightToLeft)
+                .environment(\.layoutDirection, english ? .leftToRight : lang.direction)
                 .submitLabel(.search).onSubmit { focused = false }
                 .onChange(of: focused) { if focused { virtual?.wrappedValue = false } }
             if !text.isEmpty {
                 Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
-                    .accessibilityLabel("تېكىستنى تازىلاش")
+                    .accessibilityLabel(lang.label("تېكىستنى تازىلاش"))
             }
             if let virtual {
                 Button { focused = false; virtual.wrappedValue.toggle() } label: {
                     Image(systemName: virtual.wrappedValue ? "keyboard.chevron.compact.down" : "keyboard")
                         .font(.system(size: 20)).frame(width: 38, height: 44)
-                }.accessibilityLabel("ئۇيغۇرچە كۇنۇپكا تاختىسى")
+                }.accessibilityLabel(lang.label("ئۇيغۇرچە كۇنۇپكا تاختىسى"))
             }
         }.buttonStyle(.plain).padding(.horizontal, 16).frame(minHeight: 52)
             .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
@@ -35,37 +36,57 @@ struct ReferenceSearch: View {
 }
 
 private struct UyghurKeyboard: View {
+    @Environment(\.kitabimLanguage) private var lang
     @Binding var text: String
     @Binding var visible: Bool
-    private let keys = NativeCatalog.keyboard
+    private var keys: [[String]] {
+        switch lang {
+        case .uly:
+            return [
+                ["ë", "ö", "ü", "ch", "sh", "gh", "ng", "zh", "'"],
+                ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
+                ["a", "s", "d", "f", "g", "h", "j", "k", "l", ";"],
+                ["z", "x", "b", "n", "m", ",", "?", "-"]
+            ]
+        case .cyr:
+            return [
+                ["ә", "ғ", "җ", "қ", "ң", "ө", "ү", "һ", "я", "ю", "ъ"],
+                ["й", "ц", "у", "к", "е", "н", "г", "ш", "щ", "з", "х"],
+                ["ф", "ы", "в", "а", "п", "р", "о", "л", "д", "ж", "э"],
+                ["ч", "с", "м", "и", "т", "ь", "б", ",", "?"]
+            ]
+        default: return NativeCatalog.keyboard.map { $0.map(String.init) }
+        }
+    }
     var body: some View {
         VStack(spacing: 6) {
             ForEach(keys, id: \.self) { row in
                 HStack(spacing: 4) {
                     ForEach(Array(row.enumerated()), id: \.offset) { _, character in
-                        Button { text.append(character) } label: {
-                            Text(String(character)).font(KitabimStyle.font(22)).frame(maxWidth: .infinity, minHeight: 42)
+                        Button { text += character } label: {
+                            Text(character).font(KitabimStyle.font(22)).frame(maxWidth: .infinity, minHeight: 42)
                                 .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 7))
                         }
                     }
                 }
             }
             HStack {
-                Button { text = "" } label: { Image(systemName: "trash").frame(width: 44, height: 44) }.accessibilityLabel("تازىلاش")
+                Button { text = "" } label: { Image(systemName: "trash").frame(width: 44, height: 44) }.accessibilityLabel(lang.label("تازىلاش"))
                 Button { text += " " } label: {
-                    Text("بوشلۇق").frame(maxWidth: .infinity, minHeight: 42).background(.background, in: RoundedRectangle(cornerRadius: 8))
+                    Text(lang.label("بوشلۇق")).frame(maxWidth: .infinity, minHeight: 42).background(.background, in: RoundedRectangle(cornerRadius: 8))
                 }
                 Button { if !text.isEmpty { text.removeLast() } } label: { Image(systemName: "delete.backward").frame(width: 46, height: 44) }
-                    .accessibilityLabel("ئۆچۈرۈش")
+                    .accessibilityLabel(lang.label("ئۆچۈرۈش"))
                 Button { visible = false } label: {
                     Image(systemName: "keyboard.chevron.compact.down").frame(width: 48, height: 44)
-                }.accessibilityLabel("تاقاش")
+                }.accessibilityLabel(lang.label("تاقاش"))
             }
         }.buttonStyle(.plain).padding(8).background(.regularMaterial).environment(\.layoutDirection, .leftToRight)
     }
 }
 
 struct NativeReferenceView: View {
+    @Environment(\.kitabimLanguage) private var lang
     @State private var mode: KitabimMode
     @State private var query = ""
     @State private var group = ""
@@ -99,7 +120,7 @@ struct NativeReferenceView: View {
         modes.first { $0.mode == mode } ?? (.quran, "قۇرئان كەرىم", "book", "quran", "ھالقىلىق سۆز بويىچە ئىزدەش...", "ئايەت")
     }
     private var path: String { current.path }
-    private var keyword: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var keyword: String { (mode == .english ? query : lang.input(query)).trimmingCharacters(in: .whitespacesAndNewlines) }
     private var visibleRows: [KitabimResultRow] {
         mode == .quran && verse != 0 && keyword.isEmpty ? rows.filter { $0.ayah == verse } : rows
     }
@@ -119,12 +140,12 @@ struct NativeReferenceView: View {
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: tab.icon).font(.system(size: 16))
-                            if widthClass == .regular { Text(tab.title).font(KitabimStyle.font(14)) }
+                            if widthClass == .regular { Text(lang.label(tab.title)).font(KitabimStyle.font(14)) }
                         }.padding(.horizontal, 10).frame(minWidth: 44, minHeight: active ? 48 : 44)
                             .foregroundStyle(active ? Color.white : Color.primary)
                             .background(active ? blue : Color(uiColor: .secondarySystemGroupedBackground),
                                         in: UnevenRoundedRectangle(topLeadingRadius: 12, topTrailingRadius: 12))
-                    }.buttonStyle(.plain).accessibilityLabel(Text(tab.title)).accessibilityAddTraits(active ? .isSelected : [])
+                    }.buttonStyle(.plain).accessibilityLabel(Text(lang.label(tab.title))).accessibilityAddTraits(active ? .isSelected : [])
                 }
             }
         }.overlay(alignment: .bottom) { Divider() }
@@ -134,7 +155,7 @@ struct NativeReferenceView: View {
         return LazyVGrid(columns: [GridItem(.adaptive(minimum: 39), spacing: 6)], spacing: 6) {
             ForEach([""] + alphabet, id: \.self) { letter in
                 Button { dismissInput(); group = letter } label: {
-                    Text(letter.isEmpty ? "ھەممىسى" : letter).font(KitabimStyle.font(letter.isEmpty ? 12 : 17))
+                    Text(letter.isEmpty ? lang.label("ھەممىسى") : lang.display(letter)).font(KitabimStyle.font(letter.isEmpty ? 12 : 17))
                         .lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, minHeight: 40)
                         .foregroundStyle(letter == group ? Color.white : Color.primary)
                         .background(letter == group ? blue : Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
@@ -147,8 +168,8 @@ struct NativeReferenceView: View {
             Image(systemName: "book").font(.system(size: 19, weight: .semibold)).frame(width: 40, height: 40)
                 .foregroundStyle(.white).background(blue, in: RoundedRectangle(cornerRadius: 12))
             VStack(alignment: .leading, spacing: 8) {
-                Text("قۇرئان كەرىم").font(KitabimStyle.font(22).bold()).accessibilityAddTraits(.isHeader)
-                Text("قۇرئان كەرىمنىڭ ئۇيغۇرچە، ئەرەبچە ۋە ئىنگلىزچە تەرجىمىسى")
+                Text(lang.label("قۇرئان كەرىم")).font(KitabimStyle.font(22).bold()).accessibilityAddTraits(.isHeader)
+                Text(lang.label("قۇرئان كەرىمنىڭ ئۇيغۇرچە، ئەرەبچە ۋە ئىنگلىزچە تەرجىمىسى"))
                     .font(KitabimStyle.font(13)).foregroundStyle(.secondary)
             }
         }.padding(.vertical, 12).onTapGesture { dismissInput() }
@@ -159,7 +180,7 @@ struct NativeReferenceView: View {
             let name = item["surah_name_ug"].text
             return (id, "\(id). \(name)" + (name.hasSuffix("سۈرىسى") ? "" : " سۈرىسى"))
         }
-        let verses = [(0, "ھەممە ئايەت")] + rows.compactMap(\.ayah).map { ($0, "\($0)-ئايەت") }
+        let verses = [(0, "ھەممە ئايەت")] + rows.compactMap(\.ayah).map { ($0, "\($0)-\(lang.label("ئايەت"))") }
         return HStack(spacing: 12) {
             KitabimDropdown(label: "سۈرە تاللاڭ", selection: $group, options: surahs)
             KitabimDropdown(label: "ئايەت تاللاڭ", selection: $verse, options: verses).disabled(loading || verses.count < 2)
@@ -169,7 +190,7 @@ struct NativeReferenceView: View {
         if verse > 0 {
             let number = verse + offset
             guard number > 0, rows.contains(where: { $0.ayah == number }) else { return nil }
-            return ("\(number)-ئايەت", group, number)
+            return ("\(number)-\(lang.label("ئايەت"))", group, number)
         }
         guard let current = Int(group),
               let item = groups.first(where: { Int($0["surah"].text) == current + offset }) else { return nil }
@@ -189,7 +210,7 @@ struct NativeReferenceView: View {
         } label: {
             HStack(spacing: 8) {
                 if previous { Image(systemName: "chevron.backward") }
-                Text(verbatim: label).font(KitabimStyle.font(16)).multilineTextAlignment(.center)
+                Text(verbatim: lang.label(label)).font(KitabimStyle.font(16)).multilineTextAlignment(.center)
                 if !previous { Image(systemName: "chevron.forward") }
             }
             .foregroundStyle(blue)
@@ -203,23 +224,32 @@ struct NativeReferenceView: View {
         VStack(alignment: .leading, spacing: 14) {
             if row.arabic != nil { QuranVerse(row: row) }
             else {
-                Text(row.title).font(KitabimStyle.font(20, relativeTo: .title3).bold())
-                    .environment(\.layoutDirection, row.titleIsEnglish ? .leftToRight : .rightToLeft)
+                Text(lang.display(row.title)).font(lang == .ug ? KitabimStyle.font(20, relativeTo: .title3).bold() : .headline.bold())
+                    .environment(\.layoutDirection, row.titleIsEnglish ? .leftToRight : lang.direction)
             }
-            if !row.detail.isEmpty { Text(row.detail).lineSpacing(6) }
+            if !row.detail.isEmpty {
+                if mode == .quran {
+                    Text(lang.display(row.detail)).lineSpacing(6)
+                } else {
+                    DictionaryDefinition(text: row.detail)
+                }
+            }
             if let english = row.english {
                 Text(english).font(.system(size: 15)).foregroundStyle(.secondary).lineSpacing(5)
                     .frame(maxWidth: .infinity, alignment: .leading).environment(\.layoutDirection, .leftToRight)
             }
             if row.arabic != nil {
                 Divider()
-                Text(verbatim: row.verseCaption).font(KitabimStyle.font(13)).foregroundStyle(KitabimStyle.blue)
+                let caption = lang == .en && row.surah != nil && row.ayah != nil
+                    ? "Surah \(row.surah ?? 0) · Ayah \(row.ayah ?? 0)"
+                    : lang.display(row.verseCaption)
+                Text(verbatim: caption).font(KitabimStyle.font(13)).foregroundStyle(KitabimStyle.blue)
                     .padding(.horizontal, 12).padding(.vertical, 6)
                     .background(blue.opacity(0.09), in: Capsule())
                     .overlay(Capsule().stroke(blue.opacity(0.2)))
             }
         }.frame(maxWidth: .infinity, alignment: .leading).padding()
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20)).textSelection(.enabled)
+            .kitabimResultSurface().textSelection(.enabled)
     }
     var body: some View {
         ScrollView {
@@ -232,20 +262,20 @@ struct NativeReferenceView: View {
                     if !loading {
                         HStack {
                             Spacer()
-                            Label("\(visibleRows.count) ئايەت", systemImage: "number")
+                            Label("\(visibleRows.count) \(lang.label("ئايەت"))", systemImage: "number")
                                 .font(KitabimStyle.font(14)).foregroundStyle(KitabimStyle.blue)
                                 .padding(.vertical, 8).padding(.horizontal, 14).background(blue.opacity(0.1), in: Capsule())
                         }.contentShape(Rectangle()).onTapGesture { dismissInput() }
                     }
                 } else {
                     if let total {
-                        Text(verbatim: "جەمئىي \(NativeCatalog.count(total)) \(current.unit)")
+                        Text("\(lang.label("جەمئىي")) \(NativeCatalog.count(total)) \(lang.label(current.unit))")
                             .font(KitabimStyle.font(15)).foregroundStyle(KitabimStyle.blue)
                             .onTapGesture { dismissInput() }
                     }
                     if keyword.isEmpty { letters }
                     if mode == .synonym && !keyword.isEmpty {
-                        Button("ئېنىق سۆز") { dismissInput(); Task { await lookup() } }
+                        Button(lang.label("ئېنىق سۆز")) { dismissInput(); Task { await lookup() } }
                     }
                 }
                 ForEach(visibleRows) { row in
@@ -253,13 +283,13 @@ struct NativeReferenceView: View {
                 }
                 if loading { ProgressView().frame(maxWidth: .infinity) }
                 else if rows.isEmpty && error == nil {
-                    Text("نەتىجە يوق").frame(maxWidth: .infinity, minHeight: 140).contentShape(Rectangle()).onTapGesture { dismissInput() }
+                    Text(lang.label("نەتىجە يوق")).frame(maxWidth: .infinity, minHeight: 140).contentShape(Rectangle()).onTapGesture { dismissInput() }
                 }
                 if mode == .quran && keyword.isEmpty && !loading && error == nil && !groups.isEmpty {
                     HStack(spacing: 14) {
                         quranButton(-1)
                         quranButton(1)
-                    }.padding(.vertical, 10).environment(\.layoutDirection, .rightToLeft)
+                    }.padding(.vertical, 10).environment(\.layoutDirection, lang.direction)
                 }
                 if hasMore && !loading && error == nil {
                     ProgressView().frame(maxWidth: .infinity)
@@ -269,8 +299,8 @@ struct NativeReferenceView: View {
                         }
                 }
                 if let error {
-                    Text(error).foregroundStyle(.red)
-                    Button("قايتا سىناش") { Task { await load(reset: rows.isEmpty) } }
+                    Text(lang.label(error)).foregroundStyle(.red)
+                    Button(lang.label("قايتا سىناش")) { Task { await load(reset: rows.isEmpty) } }
                 }
             }.padding(14)
         }
@@ -356,6 +386,7 @@ struct NativeReferenceView: View {
 }
 
 struct NativeSavedView: View {
+    @Environment(\.kitabimLanguage) private var lang
     var section: NativeLibraryView.Tab? = nil
     @ObservedObject private var session = NativeSession.shared
     @State private var bookmarks: [APIValue] = []
@@ -373,7 +404,7 @@ struct NativeSavedView: View {
         Section {
             HStack {
                 Spacer()
-                Label("\(NativeCatalog.count(bookmarks.count)) خەتكۈش", systemImage: "bookmark")
+                Label("\(NativeCatalog.count(bookmarks.count)) \(lang.label("خەتكۈش"))", systemImage: "bookmark")
                     .font(KitabimStyle.font(14)).foregroundStyle(KitabimStyle.blue)
                     .padding(.horizontal, 12).padding(.vertical, 6)
                     .background(KitabimStyle.blue.opacity(0.1), in: Capsule())
@@ -384,8 +415,8 @@ struct NativeSavedView: View {
             else if groups.isEmpty && error == nil {
                 VStack(spacing: 12) {
                     Image(systemName: "bookmark").font(.title).foregroundStyle(KitabimStyle.blue)
-                    Text("خەتكۈشلەر").font(KitabimStyle.font(20).bold())
-                    Text(filter.isEmpty ? "سىز تېخى ھېچقانداق خەتكۈش قويمىدىڭىز" : "نەتىجە يوق").foregroundStyle(.secondary)
+                    Text(lang.label("خەتكۈشلەر")).font(KitabimStyle.font(20).bold())
+                    Text(lang.label(filter.isEmpty ? "سىز تېخى ھېچقانداق خەتكۈش قويمىدىڭىز" : "نەتىجە يوق")).foregroundStyle(.secondary)
                 }.padding(.vertical, 30).frame(maxWidth: .infinity)
             }
         }.listRowSeparator(.hidden)
@@ -396,8 +427,8 @@ struct NativeSavedView: View {
                         NativeCover(bookID: group.bookmarkBookID, value: bookIDsWithCover[group.bookmarkBookID])
                             .frame(width: 58, height: 82)
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(first["bookTitle"].text).font(KitabimStyle.font(18).bold())
-                            Text("\(group.count) خەتكۈش").foregroundStyle(.secondary).font(KitabimStyle.font(14))
+                            Text(lang.bookTitle(first)).font(KitabimStyle.font(18).bold())
+                            Text("\(group.count) \(lang.label("خەتكۈش"))").foregroundStyle(.secondary).font(KitabimStyle.font(14))
                         }
                     }
                     ForEach(group, id: \.selfID) { item in
@@ -408,16 +439,16 @@ struct NativeSavedView: View {
                                 HStack {
                                     Text(item["name"].text).foregroundStyle(.primary)
                                     Spacer()
-                                    Text("\(item["pageNumber"].text)-بەت").foregroundStyle(KitabimStyle.blue)
+                                    Text("\(item["pageNumber"].text)-\(lang.label("بەت"))").foregroundStyle(KitabimStyle.blue)
                                 }
                                 if !item["quoteText"].text.isEmpty {
-                                    Text(item["quoteText"].text).font(KitabimStyle.font(15)).foregroundStyle(.secondary)
+                                    Text(lang.display(item["quoteText"].text)).font(KitabimStyle.font(15)).foregroundStyle(.secondary)
                                 }
                             }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                         }.buttonStyle(.plain)
                         .swipeActions {
-                            Button(role: .destructive) { Task { await change(item, delete: true) } } label: { Label("ئۆچۈرۈش", systemImage: "trash") }
-                            Button { renaming = item; newName = item["name"].text } label: { Label("تەھرىرلەش", systemImage: "pencil") }
+                            Button(role: .destructive) { Task { await change(item, delete: true) } } label: { Label(lang.label("ئۆچۈرۈش"), systemImage: "trash") }
+                            Button { renaming = item; newName = item["name"].text } label: { Label(lang.label("تەھرىرلەش"), systemImage: "pencil") }
                         }
                     }
                 }
@@ -433,13 +464,13 @@ struct NativeSavedView: View {
                         Section("داۋاملاشتۇرۇش") {
                             ForEach(progress, id: \.selfID) { item in
                                 Button { destination = .init(bookID: item["bookId"].text, page: item["pageNumber"].int ?? 1) } label: {
-                                    HStack { NativeCover(bookID: item["bookId"].text, value: item["bookCoverUrl"].text).frame(width: 40, height: 60); Text(item["bookTitle"].text); Text(item["pageNumber"].text) }
+                                    HStack { NativeCover(bookID: item["bookId"].text, value: item["bookCoverUrl"].text).frame(width: 40, height: 60); Text(lang.bookTitle(item)); Text(item["pageNumber"].text) }
                                 }
                             }
                         }
                     }
                     if section != .reading { savedRows }
-                    if let error { Text(error).foregroundStyle(.red) }
+                    if let error { Text(lang.label(error)).foregroundStyle(.red) }
                 }.scrollContentBackground(.hidden).scrollDismissesKeyboard(.interactively)
                     .refreshable { await load() }
             }
@@ -448,10 +479,10 @@ struct NativeSavedView: View {
             if session.user != nil { await load() }
         }
         .fullScreenCover(item: $destination) { NativeReaderView(bookID: $0.bookID, initialPage: $0.page, resume: false) }
-        .alert("خەتكۈچ نامى", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
-            TextField("نامى", text: $newName)
-            Button("ساقلاش") { if let item = renaming { Task { await change(item, delete: false) } } }
-            Button("بىكار قىلىش", role: .cancel) { renaming = nil }
+        .alert(lang.label("خەتكۈچ نامى"), isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField(lang.label("نامى"), text: $newName)
+            Button(lang.label("ساقلاش")) { if let item = renaming { Task { await change(item, delete: false) } } }
+            Button(lang.label("بىكار قىلىش"), role: .cancel) { renaming = nil }
         }
     }
     private func load() async {

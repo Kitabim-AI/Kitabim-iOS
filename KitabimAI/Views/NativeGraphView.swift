@@ -121,6 +121,7 @@ private struct GraphCanvas: UIViewRepresentable {
 }
 
 struct NativeGraphView: View {
+    @Environment(\.kitabimLanguage) private var lang
     @Binding var full: Bool
     @State private var graph = NativeGraphData(nodes: [], links: [])
     @State private var query = ""
@@ -149,10 +150,10 @@ struct NativeGraphView: View {
                 HStack(spacing: 12) {
                     NativeMenuIcon(name: "network").foregroundStyle(.white).padding(8).background(blue, in: RoundedRectangle(cornerRadius: 12))
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("بىلىم گىرافى").font(KitabimStyle.font(24))
+                        Text(lang.label("بىلىم گىرافى")).font(KitabimStyle.font(24))
                         HStack {
                             Capsule().fill(blue).frame(width: 24, height: 2)
-                            Text("مىڭ ئاڭلىغاندىن بىر كۆرگەن ئەلا").font(KitabimStyle.font(12)).foregroundStyle(.secondary)
+                            Text(lang.label("مىڭ ئاڭلىغاندىن بىر كۆرگەن ئەلا")).font(KitabimStyle.font(12)).foregroundStyle(.secondary)
                         }
                     }
                     Spacer()
@@ -163,11 +164,11 @@ struct NativeGraphView: View {
             ZStack {
                 Color(red: 2/255, green: 6/255, blue: 23/255)
                 if loading {
-                    ProgressView("بىلىم گىرافىنى تەكشۈرۋاتىدۇ...").tint(.yellow).foregroundStyle(.white)
+                    ProgressView(lang.label("بىلىم گىرافىنى تەكشۈرۋاتىدۇ...")).tint(.yellow).foregroundStyle(.white)
                 } else if let error {
-                    VStack { Text(error).foregroundStyle(.white); Button("قايتا سىناش", action: search).buttonStyle(.borderedProminent) }
+                    VStack { Text(lang.label(error)).foregroundStyle(.white); Button(lang.label("قايتا سىناش"), action: search).buttonStyle(.borderedProminent) }
                 } else if nodes.isEmpty {
-                    Text("ئىزدەشكە ماس كېلىدىغان سۆزلۈك تېپىلمىدى.").foregroundStyle(.gray)
+                    Text(lang.label("ئىزدەشكە ماس كېلىدىغان سۆزلۈك تېپىلمىدى.")).foregroundStyle(.gray)
                 } else {
                     GraphCanvas(nodes: nodes, links: links, revision: revision, selected: selectedID, full: $full, select: { selectedID = $0 }, failed: { error = "گىرافنى كۆرسىتەلمىدى." })
                 }
@@ -191,9 +192,9 @@ struct NativeGraphView: View {
         .sheet(isPresented: Binding(get: { selectedID != nil }, set: { if !$0 { selectedID = nil } })) {
             NavigationStack {
                 ScrollView { if let selected { details(selected).id(selected.id) } }
-                    .toolbar { Button("تاقاش") { selectedID = nil } }
+                    .toolbar { Button(lang.label("تاقاش")) { selectedID = nil } }
             }.presentationDetents([.fraction(0.7), .large]).presentationDragIndicator(.visible)
-                .environment(\.layoutDirection, .rightToLeft)
+                .environment(\.layoutDirection, lang.direction)
                 .sheet(item: $source) { GraphSourceView(reference: $0.id) }
                 .fullScreenCover(item: $reader) { NativeReaderView(bookID: $0.bookID, initialPage: $0.page) }
         }
@@ -203,13 +204,13 @@ struct NativeGraphView: View {
             HStack {
                 HStack {
                     NativeMenuIcon(name: "search", size: 18).foregroundStyle(blue)
-                    TextField("سۆزلۈك ئىزدەڭ...", text: $query).focused($focused).submitLabel(.search).onSubmit(search)
+                    TextField(lang.label("سۆزلۈك ئىزدەڭ..."), text: $query).focused($focused).submitLabel(.search).onSubmit(search)
                     if !query.isEmpty { Button { query = ""; search() } label: { Image(systemName: "xmark") } }
                 }.padding(.horizontal, 12).frame(height: 46).background(.background, in: RoundedRectangle(cornerRadius: 16))
-                Button("ئىزدەش", action: search).padding(.horizontal, 14).frame(height: 46).foregroundStyle(.white)
+                Button(lang.label("ئىزدەش"), action: search).padding(.horizontal, 14).frame(height: 46).foregroundStyle(.white)
                     .background(blue.gradient, in: RoundedRectangle(cornerRadius: 16)).disabled(query.count > 100)
             }
-            if query.count > 100 { Text("100 ھەرپتىن ئېشىپ كەتمىسۇن.").foregroundStyle(.red) }
+            if query.count > 100 { Text(lang.label("100 ھەرپتىن ئېشىپ كەتمىسۇن.")).foregroundStyle(.red) }
             if !graph.nodes.isEmpty {
                 Button { focused = false; showFilters = true } label: {
                     DropdownField(title: hiddenTypes.isEmpty && hiddenEdges.isEmpty ? "سۈزگۈچلەر" : "سۈزگۈچلەر · \(nodes.count)",
@@ -228,16 +229,16 @@ struct NativeGraphView: View {
                         Button(node.label) { pendingNode = node.id; showFilters = false }
                     }
                 }
-            }.kitabimNavigationTitle("سۈزگۈچلەر")
-                .toolbar { Button("تاقاش") { showFilters = false } }
-        }.environment(\.layoutDirection, .rightToLeft)
+            }.kitabimNavigationTitle(lang.label("سۈزگۈچلەر"))
+                .toolbar { Button(lang.label("تاقاش")) { showFilters = false } }
+        }.environment(\.layoutDirection, lang.direction)
     }
     private func choices(_ title: String, _ options: Set<String>, _ hidden: Binding<Set<String>>, _ entity: Bool) -> some View {
         Section(title) {
             HStack {
-                Button("ھەممىسى") { hidden.wrappedValue = []; revision = UUID() }
+                Button(lang.label("ھەممىسى")) { hidden.wrappedValue = []; revision = UUID() }
                 Spacer()
-                Button("ھېچقايسىسى") { hidden.wrappedValue = options; revision = UUID() }
+                Button(lang.label("ھېچقايسىسى")) { hidden.wrappedValue = options; revision = UUID() }
             }.buttonStyle(.borderless)
             ForEach(options.sorted(), id: \.self) { key in
                 let kind = EntityKind(type: key)
@@ -257,9 +258,9 @@ struct NativeGraphView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(node.label).font(KitabimStyle.font(22, relativeTo: .title2).bold())
             if let type = node.type { Text(type).foregroundStyle(.secondary) }
-            if let year = node.year_hijri { Text("ھىجرىيە: \(year)") }
-            if let year = node.year_gregorian { Text("مىلادىيە: \(year)") }
-            if let century = node.century_gregorian { Text("ئەسىر: \(century)") }
+            if let year = node.year_hijri { Text("\(lang.label("ھىجرىيە")): \(year)") }
+            if let year = node.year_gregorian { Text("\(lang.label("مىلادىيە")): \(year)") }
+            if let century = node.century_gregorian { Text("\(lang.label("ئەسىر")): \(century)") }
             if let context = node.context_summary, !context.isEmpty { NativeMarkdown(text: context) }
             Divider()
             ForEach(Array(links.filter { $0.source == node.id || $0.target == node.id }.enumerated()), id: \.offset) { _, edge in
@@ -272,9 +273,9 @@ struct NativeGraphView: View {
                     Text(edge.label ?? "").font(KitabimStyle.font(17, relativeTo: .headline).bold())
                     if let evidence = edge.evidence, !evidence.isEmpty { Text(evidence).textSelection(.enabled) }
                     ForEach(Array((edge.chunk_refs ?? []).enumerated()), id: \.offset) { index, reference in
-                        Button("مەنبە \(index + 1)") { source = .init(id: reference) }
+                        Button("\(lang.label("مەنبە")) \(index + 1)") { source = .init(id: reference) }
                     }
-                    if let id = edge.book_id, NativeServices.validID(id) { Button("كىتابنى ئېچىش") { reader = .init(bookID: id) } }
+                    if let id = edge.book_id, NativeServices.validID(id) { Button(lang.label("كىتابنى ئېچىش")) { reader = .init(bookID: id) } }
                 }.padding().frame(maxWidth: .infinity, alignment: .leading).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
             }
         }.font(KitabimStyle.font(17)).padding().background(.thinMaterial, in: RoundedRectangle(cornerRadius: 16))
@@ -283,7 +284,7 @@ struct NativeGraphView: View {
         loading = true; error = nil; selectedID = nil
         defer { if !Task.isCancelled { loading = false } }
         do {
-            let value = try await NativeConnection.shared.json(NativeGraphData.self, "books/graph", query: query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? [] : [.init(name: "q", value: query.trimmingCharacters(in: .whitespacesAndNewlines))])
+            let value = try await NativeConnection.shared.json(NativeGraphData.self, "books/graph", query: query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? [] : [.init(name: "q", value: lang.input(query).trimmingCharacters(in: .whitespacesAndNewlines))])
             try Task.checkCancellation()
             graph = value; hiddenTypes = []; hiddenEdges = []; revision = UUID()
         } catch is CancellationError {} catch { if !Task.isCancelled { self.error = error.localizedDescription } }
@@ -291,6 +292,7 @@ struct NativeGraphView: View {
 }
 
 private struct GraphSourceView: View {
+    @Environment(\.kitabimLanguage) private var lang
     let reference: String
     @State private var value: APIValue = .null
     @State private var error: String?
@@ -300,18 +302,18 @@ private struct GraphSourceView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    if let error { Text(error).foregroundStyle(.red) }
+                    if let error { Text(lang.label(error)).foregroundStyle(.red) }
                     else if value["bookId"].text.isEmpty { ProgressView() }
                     else {
-                        Text(value["bookTitle"].text).font(KitabimStyle.font(22, relativeTo: .title2))
-                        Text("بەت: \(value["pageNumber"].text)")
+                        Text(lang.bookTitle(value)).font(KitabimStyle.font(22, relativeTo: .title2))
+                        Text("\(lang.label("بەت")): \(value["pageNumber"].text)")
                         NativeMarkdown(text: value["text"].text)
-                        Button("كىتابنى ئېچىش") { reader = .init(bookID: value["bookId"].text, page: value["pageNumber"].int ?? 1) }
+                        Button(lang.label("كىتابنى ئېچىش")) { reader = .init(bookID: value["bookId"].text, page: value["pageNumber"].int ?? 1) }
                     }
                 }.padding()
-            }.kitabimNavigationTitle("مەنبە")
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("تاقاش") { dismiss() } } }
-        }.environment(\.layoutDirection, .rightToLeft)
+            }.kitabimNavigationTitle(lang.label("مەنبە"))
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button(lang.label("تاقاش")) { dismiss() } } }
+        }.environment(\.layoutDirection, lang.direction)
             .task(id: reference) {
                 do { value = try await NativeServices.value("books/graph/chunk", query: [.init(name: "ref", value: reference)]) }
                 catch is CancellationError {} catch { self.error = error.localizedDescription }

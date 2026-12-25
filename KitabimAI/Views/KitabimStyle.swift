@@ -74,6 +74,13 @@ struct KitabimIconButton: View {
 
 
 extension View {
+    func kitabimResultSurface() -> some View {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        return background(Color(uiColor: .systemBackground).opacity(0.96), in: shape)
+            .overlay(shape.strokeBorder(KitabimStyle.blue.opacity(0.23)).allowsHitTesting(false))
+            .shadow(color: .black.opacity(0.07), radius: 4, y: 2)
+    }
+
     func kitabimInput() -> some View {
         self.frame(minHeight: 44)
             .padding(.horizontal, 12).padding(.vertical, 8)
@@ -132,6 +139,7 @@ struct DropdownField: View {
 }
 
 struct KitabimDropdown<Value: Hashable>: View {
+    @Environment(\.kitabimLanguage) private var lang
     let label: String
     @Binding var selection: Value
     let options: [(Value, String)]
@@ -141,12 +149,12 @@ struct KitabimDropdown<Value: Hashable>: View {
     @Environment(\.colorScheme) private var scheme
 
     private var matches: [(Value, String)] {
-        filter.isEmpty ? options : options.filter { $0.1.localizedStandardContains(filter) }
+        filter.isEmpty ? options : options.filter { lang.label($0.1).localizedStandardContains(filter) }
     }
     var body: some View {
         let title = options.first { $0.0 == selection }?.1 ?? label
         Button { filter = ""; open = true } label: {
-            DropdownField(title: title, active: open)
+            DropdownField(title: lang.label(title), active: open)
         }
         .buttonStyle(.plain).disabled(options.isEmpty)
         .accessibilityLabel(Text(label)).accessibilityValue(Text(title))
@@ -155,7 +163,7 @@ struct KitabimDropdown<Value: Hashable>: View {
                 if options.count > 8 {
                     HStack {
                         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                        TextField("ئىزدەش...", text: $filter)
+                        TextField(lang.label("ئىزدەش..."), text: $filter)
                             .autocorrectionDisabled().textInputAutocapitalization(.never)
                     }.padding(12)
                     Divider()
@@ -163,7 +171,7 @@ struct KitabimDropdown<Value: Hashable>: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(spacing: 0) {
-                            if matches.isEmpty { Text("نەتىجە يوق").foregroundStyle(.secondary).padding() }
+                            if matches.isEmpty { Text(lang.label("نەتىجە يوق")).foregroundStyle(.secondary).padding() }
                             ForEach(matches, id: \.0) { item in
                                 let selected = item.0 == selection
                                 let accent = scheme == .dark ? Color.cyan : KitabimStyle.blue
@@ -172,7 +180,7 @@ struct KitabimDropdown<Value: Hashable>: View {
                                     selection = item.0
                                 } label: {
                                     HStack {
-                                        Text(item.1).multilineTextAlignment(.leading)
+                                        Text(lang.label(item.1)).multilineTextAlignment(.leading)
                                         Spacer(minLength: 4)
                                         if selected { Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)) }
                                     }
@@ -194,7 +202,7 @@ struct KitabimDropdown<Value: Hashable>: View {
             }
             .frame(idealWidth: 260)
             .font(KitabimStyle.font(16))
-            .environment(\.layoutDirection, .rightToLeft)
+            .environment(\.layoutDirection, lang.direction)
             .presentationCompactAdaptation(.popover)
         }
     }
